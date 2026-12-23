@@ -19,15 +19,18 @@
 * Use whatever cron system is most easily managed by Bottle
 * Minimal javascript
 * SQLite
-* Gunicorn (single worker, gthread; serves plain HTTP behind cluster ingress)
+* Gunicorn (single worker, gthread; serves plain HTTP behind the Traefik edge)
 * APScheduler for jobs
 
 # Deployment technology
-* Civo managed K3s
+* Civo managed K3s (created without the marketplace traefik2 apps; cert-manager kept)
 * Helm chart
 * Github CI
-* TLS terminated at Traefik ingress (Civo marketplace, loadbalancer mode) for all apps
-* cert-manager + Let's Encrypt: ClusterIssuer once per cluster, per-app Ingress with TLS annotation
+* Traefik v3 via official Helm chart (self-managed, not marketplace), Gateway API provider enabled
+* Gateway API standard-channel CRDs installed once per cluster
+* One shared Gateway terminates TLS for all apps; one HTTPRoute per app
+* Traefik exposed via Service type LoadBalancer → Civo-provisioned external load balancer
+* cert-manager + Let's Encrypt: ClusterIssuer once per cluster; certificate issued via annotation on the Gateway
 
 ## Database
 * Tables:
