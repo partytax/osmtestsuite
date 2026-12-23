@@ -5,8 +5,8 @@
 * Allows user to create tests
 * A test consists of an overpass query along with a desired result
 * Each test is run daily by default, but interval can be configured
-* Main page is a list of these tests with friendly name, queried area (derived from ID , and most recent result
-* Clicking on a test goes to page where test can be viewed
+* Main page is a list of these tests with friendly name, queried area (user-entered label), and most recent result
+* Clicking on a test goes to a detail page: name at top, query collapsed (click to expand), then a table of runs and results
 * Tests can be edited if user is logged in
 * Hardcoded admin username/password at deploy time
 
@@ -16,7 +16,6 @@
 
 ## App technology
 * Python Bottle web framework
-* Use whatever cron system is most easily managed by Bottle
 * Minimal javascript
 * SQLite
 * Gunicorn (single worker, gthread; serves plain HTTP behind the Traefik edge)
@@ -31,18 +30,28 @@
 * One shared Gateway terminates TLS for all apps; one HTTPRoute per app
 * Traefik exposed via Service type LoadBalancer → Civo-provisioned external load balancer
 * cert-manager + Let's Encrypt: ClusterIssuer once per cluster; certificate issued via annotation on the Gateway
+* Own domain (value stored in Github CI secrets); DNS A record points at the Civo load balancer public IP
+* SQLite constraints: single replica, PVC for the database file, Recreate update strategy (ReadWriteOnce volume)
+* Backup: periodic SQLite .backup to object storage
+
+## Auth
+* Reads are public; all writes (create, edit, enable/disable, delete, run) require login
+* Single admin seeded at deploy time from environment variables (Helm secret)
+* Password stored as a salted hash (stdlib scrypt — simplest secure option)
+* Sessions via signed cookie
 
 ## Database
 * Tables:
     * Users (initially just one but want concept in the schema)
         * Username
-        * Password
+        * Password (salted hash)
     * Tests
         * Name
         * Query
         * Desired result
         * User who owns test
-        * User-supplied area name
+        * User-supplied area name (label only)
+        * Enabled
         * UTC run time
         * Interval seconds between runs
     * TestTypes
@@ -64,20 +73,26 @@
 * Enable SQLite WAL mode + busy_timeout to handle concurrent writes
 
 ## Tests
-* Every test specifies a particular OSM boundary to query within
-* Queries are run against random set of public overpass servers
+* Each test's query targets a particular OSM boundary; the area name is a user-entered label (not enforced)
+* Overpass servers are managed by the user on a servers page
+* Queries are run against a random server from the user-managed Overpass endpoints list
 * Queries must be in plain overpass syntax (not overpass turbo)
-* Queries produce a count of matching objects
-* Query result number is compared to desired number
-* Four possible end results to display to end user:
+* The user writes the query ending in `out count;`, selecting only the object types to be counted; the app compares the returned total to the desired number
+* Five possible end results to display to end user:
     * Pass (green check on different green background)
     * Fail (red x on different red background)
     * Syntax error (red explosion on black square)
     * Invalid query result type that cannot be compared to desired (red zigzag on black square)
     * Timeout, too many requests, etc. (red clock on black square)
-* Currently running tests show a spinner like test-ipv6.com
+* Result detection: HTTP 400 parse error → syntax error; 429/5xx/network failure → timeout bucket; HTTP 200 with a timeout remark → timeout bucket
 * By default, tests run daily at the time the user creates them
 * Time stored in UTC and translated in JavaScript to user time zone before presentation
-* More test types will be created, but this intial type will be called "Count"
+* More test types will be created, but this initial type will be called "Count"
 * Tests can be enabled/disabled by the user that created them
-* Tests can be run on demand by the user than created them (no pause or stop for sake of simplicity)
+* Tests can be deleted by the user that created them
+* Tests can be run on demand by the user that created them (no manual pause or stop)
+* Scheduling: APScheduler IntervalTrigger anchored at the test's UTC run time; missed runs are ignored (no catch-up); a new run cancels any in-flight run of the same test
+
+## Future plans
+* Run-now cooldown / rate limiting
+* Running-state spinner on the main page (test-ipv6.com style)
