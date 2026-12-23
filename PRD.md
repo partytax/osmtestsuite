@@ -33,6 +33,7 @@
 * Own domain (value stored in Github CI secrets); DNS A record points at the Civo load balancer public IP
 * SQLite constraints: single replica, PVC for the database file, Recreate update strategy (ReadWriteOnce volume)
 * Backup: periodic SQLite .backup to object storage
+* Security: Civo's default firewall rules are permissive and apply to managed K3s, not just VPS — the auto-created cluster firewall opens the Kubernetes API (6443) to 0.0.0.0/0. Tighten before production: restrict 6443 to an admin/bastion IP (kubectl via SSH tunnel), restrict SSH, and allow only the ingress path (Civo LB → NodePorts → Traefik) plus required inter-node traffic
 
 ## Auth
 * Reads are public; all writes (create, edit, enable/disable, delete, run) require login
@@ -77,7 +78,7 @@
 * Overpass servers are managed by the user on a servers page
 * Queries are run against a random server from the user-managed Overpass endpoints list
 * Queries must be in plain overpass syntax (not overpass turbo)
-* The user writes the query ending in `out count;`, selecting only the object types to be counted; the app compares the returned total to the desired number
+* The user writes the query ending in `out count;`, selecting only the object types to be counted; the test passes when the returned total equals the desired number
 * Five possible end results to display to end user:
     * Pass (green check on different green background)
     * Fail (red x on different red background)
@@ -96,3 +97,4 @@
 ## Future plans
 * Run-now cooldown / rate limiting
 * Running-state spinner on the main page (test-ipv6.com style)
+* Richer Runs table: store the actual count and error detail per run, so failures show the number that caused them
