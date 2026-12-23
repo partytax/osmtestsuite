@@ -19,14 +19,15 @@
 * Use whatever cron system is most easily managed by Bottle
 * Minimal javascript
 * SQLite
-* Gunicorn (can I run this without caddy?)
+* Gunicorn (single worker, gthread; serves plain HTTP behind cluster ingress)
 * APScheduler for jobs
-* Caddy
 
 # Deployment technology
 * Civo managed K3s
 * Helm chart
 * Github CI
+* TLS terminated at Traefik ingress (Civo marketplace, loadbalancer mode) for all apps
+* cert-manager + Let's Encrypt: ClusterIssuer once per cluster, per-app Ingress with TLS annotation
 
 ## Database
 * Tables:
