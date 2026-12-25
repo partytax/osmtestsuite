@@ -13,6 +13,7 @@
 ## Design principles
 * Worse is better
 * Visual style like test-ipv6.com
+* Real HTML buttons, tables, etc. instead of faking them with CSS
 
 ## App technology
 * Python Bottle web framework
