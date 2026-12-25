@@ -26,6 +26,7 @@
 * Civo managed K3s (created without the marketplace traefik2 apps; cert-manager kept)
 * Helm chart
 * Github CI
+* Infrastructure (cluster, VPC, firewall, load balancer, DNS) deployed with Terraform (civo/civo provider); Helm deploys the app on top. Terraform state file stored locally for now
 * Traefik v3 via official Helm chart (self-managed, not marketplace), Gateway API provider enabled
 * Gateway API standard-channel CRDs installed once per cluster
 * One shared Gateway terminates TLS for all apps; one HTTPRoute per app
@@ -99,3 +100,4 @@
 * Run-now cooldown / rate limiting
 * Running-state spinner on the main page (test-ipv6.com style)
 * Richer Runs table: store the actual count and error detail per run, so failures show the number that caused them
+* Better Terraform state management: remote state with locking (e.g., Civo object store backend) instead of a local file; optionally evaluate Crossplane for stateless reconciliation
