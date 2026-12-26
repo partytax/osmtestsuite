@@ -1,0 +1,28 @@
+# Values for official traefik/traefik chart 43.4.0 (Traefik v3.8.3).
+image:
+  tag: v3.8.3
+
+service:
+  # Civo's cloud controller manager owns the resulting load balancer.
+  spec:
+    type: LoadBalancer
+
+ports:
+  web:
+    nodePort: 30080
+  websecure:
+    nodePort: 30443
+
+providers:
+  kubernetesCRD:
+    enabled: false
+  kubernetesIngress:
+    enabled: false
+  kubernetesGateway:
+    enabled: true
+
+log:
+  level: INFO
+
+accessLog:
+  enabled: true

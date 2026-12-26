@@ -1,0 +1,9 @@
+issuer:
+  name: letsencrypt-production
+  email: ""
+  server: https://acme-v02.api.letsencrypt.org/directory
+
+gateway:
+  name: shared-gateway
+  hostname: osmtest.example.com
+  tlsSecretName: shared-gateway-tls

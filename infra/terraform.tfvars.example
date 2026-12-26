@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars and replace every documentation address.
+admin_cidr           = "203.0.113.10/32"
+load_balancer_cidrs = ["198.51.100.20/32"]
+
+# Optional: the DNS zone must already exist in Civo DNS.
+# dns_domain       = "example.com"
+# dns_record_name  = "osmtest"
+# load_balancer_ip = "192.0.2.50"

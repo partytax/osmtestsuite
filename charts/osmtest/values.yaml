@@ -1,0 +1,40 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/example/osmtest
+  tag: "latest"
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+admin:
+  username: admin
+  password: ""
+sessionSecret: ""
+databasePath: /data/osmtest.db
+
+service:
+  type: ClusterIP
+  port: 80
+
+persistence:
+  existingClaim: ""
+  storageClass: ""
+  size: 1Gi
+
+httpRoute:
+  enabled: true
+  host: osmtest.example.com
+  gateway:
+    name: shared-gateway
+    # Empty means this release's namespace.
+    namespace: ""
+    sectionName: https
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi

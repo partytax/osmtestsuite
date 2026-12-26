@@ -6,8 +6,8 @@
 * A test consists of an overpass query along with a desired result
 * Each test is run daily by default, but interval can be configured
 * Main page is a list of these tests with friendly name, queried area (user-entered label), and most recent result
-* Clicking on a test goes to a detail page: name at top, query collapsed (click to expand), then a table of runs and results
-* Tests can be edited if user is logged in
+* Clicking on a test goes to a detail page: name at top, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
+* Tests can be edited only by their owner
 * Hardcoded admin username/password at deploy time
 
 ## Design principles
@@ -26,22 +26,26 @@
 * Civo managed K3s (created without the marketplace traefik2 apps; cert-manager kept)
 * Helm chart
 * Github CI
-* Infrastructure (cluster, VPC, firewall, load balancer, DNS) deployed with Terraform (civo/civo provider); Helm deploys the app on top. Terraform state file stored locally for now
+* Deployment credentials and sensitive configuration are stored in GitHub Actions secrets
+* Infrastructure (cluster, VPC, firewall, DNS) deployed with Terraform (civo/civo provider); Helm deploys the app on top. Terraform state file stored locally for now
 * Traefik v3 via official Helm chart (self-managed, not marketplace), Gateway API provider enabled
 * Gateway API standard-channel CRDs installed once per cluster
 * One shared Gateway terminates TLS for all apps; one HTTPRoute per app
-* Traefik exposed via Service type LoadBalancer → Civo-provisioned external load balancer
+* Traefik exposed via Service type LoadBalancer → Civo cloud controller manager provisions and owns the external load balancer; Terraform does not manage a load balancer
 * cert-manager + Let's Encrypt: ClusterIssuer once per cluster; certificate issued via annotation on the Gateway
 * Own domain (value stored in Github CI secrets); DNS A record points at the Civo load balancer public IP
 * SQLite constraints: single replica, PVC for the database file, Recreate update strategy (ReadWriteOnce volume)
-* Backup: periodic SQLite .backup to object storage
 * Security: Civo's default firewall rules are permissive and apply to managed K3s, not just VPS — the auto-created cluster firewall opens the Kubernetes API (6443) to 0.0.0.0/0. Tighten before production: restrict 6443 to an admin/bastion IP (kubectl via SSH tunnel), restrict SSH, and allow only the ingress path (Civo LB → NodePorts → Traefik) plus required inter-node traffic
 
 ## Auth
 * Reads are public; all writes (create, edit, enable/disable, delete, run) require login
+* Only a test's owner can edit or delete it; only a test's owner can enable/disable or run it
+* Creating a test makes the logged-in user its owner
+* Overpass endpoints are shared globally and are not owned by individual users
 * Single admin seeded at deploy time from environment variables (Helm secret)
 * Password stored as a salted hash (stdlib scrypt — simplest secure option)
 * Sessions via signed cookie
+* Follow Bottle's recommended best practice for CSRF protection on every mutating request
 
 ## Database
 * Tables:
@@ -51,19 +55,21 @@
     * Tests
         * Name
         * Query
-        * Desired result
+        * Desired result (nonnegative integer)
+        * Test type
         * User who owns test
         * User-supplied area name (label only)
         * Enabled
         * UTC run time
-        * Interval seconds between runs
+        * Interval seconds between runs (positive integer)
     * TestTypes
         * Name
     * Runs
-        * Timestamp
+        * Completion timestamp in UTC
         * Test
-        * Result
-        * Overpass endpoint
+        * Result: Pass, Fail, or Error
+        * Full error text, when the result is Error
+        * Overpass endpoint, or null if the endpoint was later deleted
     * Overpass endpoints
         * Name
         * URL
@@ -72,32 +78,52 @@
     * One Test to many Runs
     * One TestType to many Tests
     * One Overpass endpoint to many Runs
+* Use integer primary keys and SQLite foreign-key enforcement
+* Deleting a test cascades to its runs; deleting an endpoint sets its runs' endpoint reference to null
+* Index runs by test and descending completion timestamp; retain all run history for now
+* Seed the single initial TestType, Count
 * Store queries in database
 * Enable SQLite WAL mode + busy_timeout to handle concurrent writes
 
 ## Tests
 * Each test's query targets a particular OSM boundary; the area name is a user-entered label (not enforced)
-* Overpass servers are managed by the user on a servers page
-* Queries are run against a random server from the user-managed Overpass endpoints list
+* Overpass servers are managed by logged-in users on a servers page; the endpoints are shared by all users
+* Queries are run against a random server from the shared Overpass endpoints list
 * Queries must be in plain overpass syntax (not overpass turbo)
-* The user writes the query ending in `out count;`, selecting only the object types to be counted; the test passes when the returned total equals the desired number
-* Five possible end results to display to end user:
+* Count queries must start with `[out:json];` and end with `out count;`, selecting only the object types to be counted
+* The runner makes one HTTP POST with the query as the form-encoded `data` parameter to one randomly selected endpoint; no retries or failover
+* Use a 10-second connection timeout and a 60-second read timeout
+* Parse the integer `total` tag from the returned JSON count element; the test passes when it equals the desired number and fails when it differs
+* An empty endpoint list produces an Error run
+* For Error runs, store the full response body when available, along with the HTTP status or exception detail
+* Three possible end results to display to end user:
     * Pass (green check on different green background)
     * Fail (red x on different red background)
-    * Syntax error (red explosion on black square)
-    * Invalid query result type that cannot be compared to desired (red zigzag on black square)
-    * Timeout, too many requests, etc. (red clock on black square)
-* Result detection: HTTP 400 parse error → syntax error; 429/5xx/network failure → timeout bucket; HTTP 200 with a timeout remark → timeout bucket
+    * Error (red explosion on black square)
+* Result detection: a comparable count produces Pass or Fail; every other outcome produces Error, including syntax errors, invalid result types, timeouts, HTTP errors, rate limiting, and network failures
+* Store the full error text with the run and make it available on the test detail page
 * By default, tests run daily at the time the user creates them
 * Time stored in UTC and translated in JavaScript to user time zone before presentation
 * More test types will be created, but this initial type will be called "Count"
 * Tests can be enabled/disabled by the user that created them
 * Tests can be deleted by the user that created them
 * Tests can be run on demand by the user that created them (no manual pause or stop)
-* Scheduling: APScheduler IntervalTrigger anchored at the test's UTC run time; missed runs are ignored (no catch-up); a new run cancels any in-flight run of the same test
+* Scheduling: APScheduler IntervalTrigger anchored at the test's UTC run time; missed runs are ignored (no catch-up)
+* Schedules are recreated from SQLite on application restart and updated immediately when a test is saved
+* At most one run of a test may be active; scheduled and manual runs use the same per-test lock, and a run requested while that lock is held is skipped without creating a Run record
+* Run-now reports when a run was skipped because the test is already running
+* Disabling a test prevents new runs but does not interrupt an active run; deleting a test is refused while a run is active
+
+## Testing
+* Test against real Overpass servers rather than mocks
+* Use small, low-impact queries and careful request rates when testing
 
 ## Future plans
 * Run-now cooldown / rate limiting
+* Password updates after initial deploy
+* Application logging and monitoring
+* Periodic SQLite .backup to object storage, with retention and restore testing
 * Running-state spinner on the main page (test-ipv6.com style)
-* Richer Runs table: store the actual count and error detail per run, so failures show the number that caused them
+* Richer Runs table: store the actual count separately per run, so failures show the number that caused them
+* Only admins can edit the shared Overpass endpoints list
 * Better Terraform state management: remote state with locking (e.g., Civo object store backend) instead of a local file; optionally evaluate Crossplane for stateless reconciliation

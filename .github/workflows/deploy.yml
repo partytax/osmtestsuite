@@ -1,0 +1,114 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: osmtest-production
+  cancel-in-progress: false
+
+env:
+  NAMESPACE: osmtest
+  GATEWAY_API_VERSION: v1.3.0
+  TRAEFIK_CHART_VERSION: "43.4.0"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Build and push image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build --tag "$image:$GITHUB_SHA" --tag "$image:latest" .
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"
+
+      - name: Configure kubectl
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl version --client
+
+      - name: Install Gateway API standard CRDs
+        run: kubectl apply --server-side -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml"
+
+      - name: Install Traefik v3
+        run: |
+          helm repo add traefik https://traefik.github.io/charts --force-update
+          helm repo update traefik
+          helm upgrade --install traefik traefik/traefik \
+            --version "$TRAEFIK_CHART_VERSION" \
+            --namespace traefik --create-namespace \
+            --values charts/platform/traefik-values.yaml \
+            --wait --timeout 5m
+
+      - name: Install shared Gateway and issuer
+        env:
+          APP_HOSTNAME: ${{ secrets.APP_HOSTNAME }}
+          LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL }}
+        run: |
+          helm upgrade --install osmtest-platform charts/platform \
+            --namespace "$NAMESPACE" --create-namespace \
+            --set-string gateway.hostname="$APP_HOSTNAME" \
+            --set-string issuer.email="$LETSENCRYPT_EMAIL"
+
+      - name: Configure image pull secret
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          kubectl --namespace "$NAMESPACE" create secret docker-registry ghcr \
+            --docker-server=ghcr.io \
+            --docker-username="$GITHUB_ACTOR" \
+            --docker-password="$GHCR_TOKEN" \
+            --dry-run=client -o yaml | kubectl --namespace "$NAMESPACE" apply -f -
+
+      - name: Deploy application
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          APP_HOSTNAME: ${{ secrets.APP_HOSTNAME }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          values = {
+              "admin": {
+                  "username": os.environ["ADMIN_USERNAME"],
+                  "password": os.environ["ADMIN_PASSWORD"],
+              },
+              "sessionSecret": os.environ["SESSION_SECRET"],
+              "httpRoute": {"host": os.environ["APP_HOSTNAME"]},
+          }
+          path = os.path.join(os.environ["RUNNER_TEMP"], "osmtest-values.json")
+          fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, "w") as stream:
+              json.dump(values, stream)
+          PY
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          helm upgrade --install osmtest charts/osmtest \
+            --namespace "$NAMESPACE" --create-namespace \
+            --values "$RUNNER_TEMP/osmtest-values.json" \
+            --set-string image.repository="$image" \
+            --set-string image.tag="$GITHUB_SHA" \
+            --set-string image.pullSecrets[0].name=ghcr \
+            --wait --timeout 5m

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · OSM Test</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">OSM Test</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Tests</a>
+      <a href="/servers">Overpass servers</a>
+      % if user:
+        <span class="username">Signed in as {{user['username']}}</span>
+        <form method="post" action="/logout" class="inline">
+          <input type="hidden" name="_csrf" value="{{csrf}}">
+          <button type="submit">Log out</button>
+        </form>
+      % else:
+        <a href="/login">Log in</a>
+      % end
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+% if notice:
+  <p class="notice" role="status">{{notice}}</p>
+% end

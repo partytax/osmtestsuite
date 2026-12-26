@@ -1,0 +1,5 @@
+apiVersion: v2
+name: osmtest-platform
+description: Shared Gateway and Let's Encrypt issuer
+type: application
+version: 0.1.0

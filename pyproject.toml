@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osmtest"
+version = "0.1.0"
+description = "A small OpenStreetMap Overpass test suite runner"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "APScheduler>=3.10,<4",
+  "bottle>=0.12.25,<1",
+  "gunicorn>=22,<24",
+  "requests>=2.31,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "webtest>=3,<4",
+]
+
+[tool.setuptools.packages.find]
+include = ["osmtest*"]
+
+[tool.setuptools.package-data]
+osmtest = ["templates/*.tpl", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "live: low-impact tests against a real Overpass server (network required)",
+]
