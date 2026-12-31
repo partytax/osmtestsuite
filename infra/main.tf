@@ -64,7 +64,7 @@ resource "civo_firewall" "this" {
 
 resource "civo_kubernetes_cluster" "this" {
   name         = var.cluster_name
-  applications = "cert-manager"
+  applications = "-Traefik"
   network_id   = civo_network.this.id
   firewall_id  = civo_firewall.this.id
 

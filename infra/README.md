@@ -16,7 +16,7 @@ The split is deliberate: Terraform creates Civo infrastructure; Helm manages Kub
    terraform output -raw kubeconfig
    ```
 
-   The cluster includes the Civo cert-manager application and no marketplace Traefik. The configuration uses the default K3s/flannel network. It allows SSH and API access only from `admin_cidr`, cluster traffic only from the VPC, and public ingress only from `load_balancer_cidrs` to TCP 30080 and 30443. Other inbound ports, including the rest of the NodePort range, stay closed.
+   The cluster excludes marketplace Traefik and cert-manager; the pipeline installs cert-manager with Helm. The configuration uses the default K3s/flannel network. It allows SSH and API access only from `admin_cidr`, cluster traffic only from the VPC, and public ingress only from `load_balancer_cidrs` to TCP 30080 and 30443. Other inbound ports, including the rest of the NodePort range, stay closed.
 
 3. Configure all of these repository Actions secrets:
 
@@ -31,7 +31,7 @@ The split is deliberate: Terraform creates Civo infrastructure; Helm manages Kub
 
    GitHub supplies `GITHUB_TOKEN` automatically for publishing to GHCR; do not create an Actions secret for it.
 
-4. Run `.github/workflows/deploy.yml`. It builds and pushes GHCR images, installs the standard-channel Gateway API CRDs idempotently, installs Traefik from the official chart, installs pinned cert-manager CRDs from the official release, then installs the platform and app charts. Kubernetes pulls the public image anonymously, without a pull secret.
+4. Run `.github/workflows/deploy.yml`. It builds and pushes GHCR images, installs the standard-channel Gateway API CRDs idempotently, installs Traefik and cert-manager from their official charts, then installs the platform and app charts. The pinned cert-manager chart installs both its controller and CRDs. Kubernetes pulls the public image anonymously, without a pull secret.
 
    After the first publish, open the GHCR package's settings and set its visibility to **Public**. If the first deployment could not pull the image, rerun the workflow after changing visibility. A public repository does not automatically make its package public.
 5. Wait for the Traefik Service's external IP. To let Terraform create the DNS record, set `load_balancer_ip`, `dns_domain`, and `dns_record_name` and run `terraform apply` again. The zone must already exist in Civo DNS. Leave any of the IP/domain inputs empty to manage DNS elsewhere.
@@ -55,7 +55,7 @@ helm upgrade --install osmtest charts/osmtest \
 - Confirm Civo's load-balancer source addresses before production. Some load balancers preserve client source IPs; in that mode an LB-CIDR-only NodePort rule will not pass traffic. Do not silently replace it with `0.0.0.0/0`.
 - Traefik's Service maps external ports 80/443 to container entrypoints 8000/8443. Gateway listeners must use 8000/8443; the firewall still allows the external NodePorts 30080/30443. Changing those NodePorts requires matching Terraform changes. Egress uses Civo's normal firewall behavior. Changing CNI or K3s networking requires reviewing the internal rules.
 - The shared Gateway and app HTTPRoute are installed in `osmtest`. Gateway listeners accept routes from the same namespace. A route in another namespace needs an explicit `ReferenceGrant` and a broader `allowedRoutes` policy.
-- cert-manager must support Gateway API certificate annotations and the `gatewayHTTPRoute` HTTP-01 solver. Its CRDs are pinned to v1.16.2, matching Civo's marketplace controller; update the CRD version with the controller. DNS must point to the load balancer and TCP 80 must be reachable for issuance. The Gateway has one HTTPS hostname/certificate; add listeners and certificates when adding hostnames.
+- The pipeline pins cert-manager's official OCI chart to v1.16.2 and installs its controller and CRDs together. It must support Gateway API certificate annotations and the `gatewayHTTPRoute` HTTP-01 solver. DNS must point to the load balancer and TCP 80 must be reachable for issuance. The Gateway has one HTTPS hostname/certificate; add listeners and certificates when adding hostnames.
 - Traefik's container image is fixed to v3.8.3 and the official chart to 43.4.0. Update both together and render the chart after upgrades because its values schema can change between major chart versions.
 - One replica, `Recreate`, and a ReadWriteOnce PVC protect SQLite from concurrent writers. This is not high availability, and no backup/restore system is included.
 - Helm stores release values in the cluster. Use the workflow's generated values file or a protected local values file, restrict cluster access, and rotate credentials if a release or state file is exposed.

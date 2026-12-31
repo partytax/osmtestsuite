@@ -98,12 +98,20 @@ jobs:
             --values charts/platform/traefik-values.yaml \
             --wait --timeout 5m
 
-      - name: Install cert-manager CRDs
+      - name: Install cert-manager
         if: >-
           github.event_name == 'workflow_dispatch' ||
           github.ref == 'refs/heads/main' ||
           github.ref == 'refs/heads/master'
-        run: kubectl apply --server-side --force-conflicts -f "https://github.com/cert-manager/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.crds.yaml"
+        run: |
+          helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+            --version "$CERT_MANAGER_VERSION" \
+            --namespace cert-manager --create-namespace \
+            --set crds.enabled=true \
+            --server-side=true \
+            --force-conflicts \
+            --take-ownership \
+            --wait --timeout 5m
 
       - name: Install shared Gateway and issuer
         if: >-

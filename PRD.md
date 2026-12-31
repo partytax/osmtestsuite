@@ -23,7 +23,7 @@
 * APScheduler for jobs
 
 # Deployment technology
-* Civo managed K3s (created without the marketplace traefik2 apps; cert-manager kept)
+* Civo managed K3s (created without marketplace Traefik or cert-manager; cert-manager is installed by the deployment pipeline)
 * Helm chart
 * Github CI
 * Deployment credentials and sensitive configuration are stored in GitHub Actions secrets
