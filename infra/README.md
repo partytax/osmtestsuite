@@ -18,17 +18,22 @@ The split is deliberate: Terraform creates Civo infrastructure; Helm manages Kub
 
    The cluster includes the Civo cert-manager application and no marketplace Traefik. The configuration uses the default K3s/flannel network. It allows SSH and API access only from `admin_cidr`, cluster traffic only from the VPC, and public ingress only from `load_balancer_cidrs` to TCP 30080 and 30443. Other inbound ports, including the rest of the NodePort range, stay closed.
 
-3. Put the kubeconfig in the repository's `KUBECONFIG` Actions secret. Add these secrets too:
+3. Configure all of these repository Actions secrets:
 
    | Secret | Purpose |
    | --- | --- |
+   | `KUBECONFIG` | Full kubeconfig from `terraform output -raw kubeconfig`; grants the workflow access to the Civo cluster |
    | `ADMIN_USERNAME` | Initial application administrator |
    | `ADMIN_PASSWORD` | Initial administrator password |
    | `SESSION_SECRET` | Long, random cookie-signing key |
    | `APP_HOSTNAME` | DNS name such as `osmtest.example.com` |
    | `LETSENCRYPT_EMAIL` | ACME account contact |
 
-4. Run `.github/workflows/deploy.yml`. It builds and pushes GHCR images, installs the standard-channel Gateway API CRDs idempotently, installs Traefik from the official chart, then installs the platform and app charts. The workflow creates a namespace-local GHCR pull secret from the job token.
+   GitHub supplies `GITHUB_TOKEN` automatically for publishing to GHCR; do not create an Actions secret for it.
+
+4. Run `.github/workflows/deploy.yml`. It builds and pushes GHCR images, installs the standard-channel Gateway API CRDs idempotently, installs Traefik from the official chart, then installs the platform and app charts. Kubernetes pulls the public image anonymously, without a pull secret.
+
+   After the first publish, open the GHCR package's settings and set its visibility to **Public**. If the first deployment could not pull the image, rerun the workflow after changing visibility. A public repository does not automatically make its package public.
 5. Wait for the Traefik Service's external IP. To let Terraform create the DNS record, set `load_balancer_ip`, `dns_domain`, and `dns_record_name` and run `terraform apply` again. The zone must already exist in Civo DNS. Leave any of the IP/domain inputs empty to manage DNS elsewhere.
 
 For a manual app install, provide equivalent values rather than putting passwords on a command line:

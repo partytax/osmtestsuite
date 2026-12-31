@@ -111,20 +111,6 @@ jobs:
             --set-string gateway.hostname="$APP_HOSTNAME" \
             --set-string issuer.email="$LETSENCRYPT_EMAIL"
 
-      - name: Configure image pull secret
-        if: >-
-          github.event_name == 'workflow_dispatch' ||
-          github.ref == 'refs/heads/main' ||
-          github.ref == 'refs/heads/master'
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: |
-          kubectl --namespace "$NAMESPACE" create secret docker-registry ghcr \
-            --docker-server=ghcr.io \
-            --docker-username="$GITHUB_ACTOR" \
-            --docker-password="$GHCR_TOKEN" \
-            --dry-run=client -o yaml | kubectl --namespace "$NAMESPACE" apply -f -
-
       - name: Deploy application
         if: >-
           github.event_name == 'workflow_dispatch' ||
@@ -159,5 +145,4 @@ jobs:
             --values "$RUNNER_TEMP/osmtest-values.json" \
             --set-string image.repository="$image" \
             --set-string image.tag="$GITHUB_SHA" \
-            --set-string image.pullSecrets[0].name=ghcr \
             --wait --timeout 5m
