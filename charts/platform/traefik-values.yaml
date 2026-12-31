@@ -13,6 +13,13 @@ ports:
   websecure:
     nodePort: 30443
 
+# The platform chart owns the single shared Gateway; keep only the class here.
+gateway:
+  enabled: false
+
+gatewayClass:
+  enabled: true
+
 providers:
   kubernetesCRD:
     enabled: false

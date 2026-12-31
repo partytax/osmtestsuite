@@ -96,6 +96,32 @@ def test_cascade_and_endpoint_set_null(app):
         assert connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 0
 
 
+def test_endpoint_deleted_during_request_preserves_run(app, monkeypatch):
+    with app.state.database.connect() as connection:
+        connection.execute(
+            "INSERT INTO overpass_endpoints (name, url) VALUES (?, ?)",
+            ("main", "https://example.test/interpreter"),
+        )
+    test_id = add_test(app)
+
+    def execute_and_delete_endpoint(test, endpoint):
+        with app.state.database.connect() as connection:
+            connection.execute(
+                "DELETE FROM overpass_endpoints WHERE id = ?", (endpoint["id"],)
+            )
+        return "Pass", None
+
+    monkeypatch.setattr(app.state.runner, "_execute", execute_and_delete_endpoint)
+    outcome = app.state.runner.run_test(test_id)
+
+    assert outcome.state == "completed"
+    assert outcome.result == "Pass"
+    with app.state.database.connect() as connection:
+        run = connection.execute("SELECT * FROM runs").fetchone()
+        assert run["result"] == "Pass"
+        assert run["endpoint_id"] is None
+
+
 @pytest.mark.live
 @pytest.mark.skipif(
     os.environ.get("RUN_OVERPASS_INTEGRATION") != "1",

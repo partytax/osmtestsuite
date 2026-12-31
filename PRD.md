@@ -29,7 +29,7 @@
 * Deployment credentials and sensitive configuration are stored in GitHub Actions secrets
 * Infrastructure (cluster, VPC, firewall, DNS) deployed with Terraform (civo/civo provider); Helm deploys the app on top. Terraform state file stored locally for now
 * Traefik v3 via official Helm chart (self-managed, not marketplace), Gateway API provider enabled
-* Gateway API standard-channel CRDs installed once per cluster
+* Gateway API standard-channel CRDs installed cluster-wide by the deployment workflow with an idempotent apply
 * One shared Gateway terminates TLS for all apps; one HTTPRoute per app
 * Traefik exposed via Service type LoadBalancer → Civo cloud controller manager provisions and owns the external load balancer; Terraform does not manage a load balancer
 * cert-manager + Let's Encrypt: ClusterIssuer once per cluster; certificate issued via annotation on the Gateway
@@ -115,8 +115,9 @@
 * Disabling a test prevents new runs but does not interrupt an active run; deleting a test is refused while a run is active
 
 ## Testing
-* Test against real Overpass servers rather than mocks
-* Use small, low-impact queries and careful request rates when testing
+* Keep the normal unit-test suite isolated from the network
+* Provide one opt-in integration test against a real Overpass server
+* Use small, low-impact queries and careful request rates for live testing
 
 ## Future plans
 * Run-now cooldown / rate limiting

@@ -85,12 +85,14 @@ class Runner:
                 endpoint_id = None
 
             with self.database.connect() as connection:
-                # A delete cannot interleave: deletion uses this same test lock.
+                # A test delete uses this lock, but its endpoint can be deleted
+                # independently while the HTTP request is in flight.
                 connection.execute(
                     """
                     INSERT INTO runs
                         (completed_at, test_id, result, error_text, endpoint_id)
-                    VALUES (?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?,
+                        (SELECT id FROM overpass_endpoints WHERE id = ?))
                     """,
                     (utc_now(), test_id, result, error, endpoint_id),
                 )

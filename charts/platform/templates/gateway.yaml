@@ -6,17 +6,19 @@ metadata:
     cert-manager.io/cluster-issuer: {{ .Values.issuer.name | quote }}
 spec:
   gatewayClassName: traefik
+  # Gateway listener ports are Traefik's container entrypoint ports. Its
+  # Service exposes these as 80 and 443 to the load balancer.
   listeners:
     # cert-manager uses this listener for HTTP-01 challenges.
     - name: http
       protocol: HTTP
-      port: 80
+      port: 8000
       allowedRoutes:
         namespaces:
           from: Same
     - name: https
       protocol: HTTPS
-      port: 443
+      port: 8443
       hostname: {{ required "gateway.hostname is required" .Values.gateway.hostname | quote }}
       tls:
         mode: Terminate

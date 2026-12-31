@@ -2,7 +2,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/example/osmtest
+  repository: ghcr.io/partytax/osmtestsuite
   tag: "latest"
   pullPolicy: IfNotPresent
   pullSecrets: []

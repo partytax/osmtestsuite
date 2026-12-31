@@ -19,7 +19,7 @@ concurrency:
 
 env:
   NAMESPACE: osmtest
-  GATEWAY_API_VERSION: v1.3.0
+  GATEWAY_API_VERSION: v1.7.0
   TRAEFIK_CHART_VERSION: "43.4.0"
 
 jobs:

@@ -2,6 +2,7 @@ import atexit
 import functools
 import os
 import secrets
+import threading
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
@@ -640,10 +641,13 @@ class LazyApplication:
 
     def __init__(self):
         self.app = None
+        self._lock = threading.Lock()
 
     def __call__(self, environ, start_response):
         if self.app is None:
-            self.app = create_app()
+            with self._lock:
+                if self.app is None:
+                    self.app = create_app()
         return self.app(environ, start_response)
 
 

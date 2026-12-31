@@ -53,7 +53,7 @@ helm upgrade --install osmtest charts/osmtest \
 
 - Terraform state is local in `infra/terraform.tfstate`; `infra/.gitignore` excludes state and tfvars. Back up the state and do not run concurrent applies. Moving to a remote, locked backend is a separate change.
 - Confirm Civo's load-balancer source addresses before production. Some load balancers preserve client source IPs; in that mode an LB-CIDR-only NodePort rule will not pass traffic. Do not silently replace it with `0.0.0.0/0`.
-- Changing Traefik's NodePorts requires matching Terraform changes. Egress uses Civo's normal firewall behavior. Changing CNI or K3s networking requires reviewing the internal rules.
+- Traefik's Service maps external ports 80/443 to container entrypoints 8000/8443. Gateway listeners must use 8000/8443; the firewall still allows the external NodePorts 30080/30443. Changing those NodePorts requires matching Terraform changes. Egress uses Civo's normal firewall behavior. Changing CNI or K3s networking requires reviewing the internal rules.
 - The shared Gateway and app HTTPRoute are installed in `osmtest`. Gateway listeners accept routes from the same namespace. A route in another namespace needs an explicit `ReferenceGrant` and a broader `allowedRoutes` policy.
 - cert-manager must support Gateway API certificate annotations and the `gatewayHTTPRoute` HTTP-01 solver. DNS must point to the load balancer and TCP 80 must be reachable for issuance. The Gateway has one HTTPS hostname/certificate; add listeners and certificates when adding hostnames.
 - Traefik's container image is fixed to v3.8.3 and the official chart to 43.4.0. Update both together and render the chart after upgrades because its values schema can change between major chart versions.
