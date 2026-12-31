@@ -21,6 +21,7 @@ env:
   NAMESPACE: osmtest
   GATEWAY_API_VERSION: v1.7.0
   TRAEFIK_CHART_VERSION: "43.4.0"
+  CERT_MANAGER_VERSION: v1.16.2
 
 jobs:
   pipeline:
@@ -96,6 +97,13 @@ jobs:
             --namespace traefik --create-namespace \
             --values charts/platform/traefik-values.yaml \
             --wait --timeout 5m
+
+      - name: Install cert-manager CRDs
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
+        run: kubectl apply --server-side --force-conflicts -f "https://github.com/cert-manager/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.crds.yaml"
 
       - name: Install shared Gateway and issuer
         if: >-
