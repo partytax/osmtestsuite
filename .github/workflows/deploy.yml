@@ -1,18 +1,20 @@
-name: Deploy
+name: CI/CD
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: osmtest-production
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' ||
+         github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/master') && 'osmtest-production' ||
+        format('osmtest-ci-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
@@ -21,24 +23,51 @@ env:
   TRAEFIK_CHART_VERSION: "43.4.0"
 
 jobs:
-  deploy:
+  pipeline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: azure/setup-helm@v4
+      - name: Build image
+        run: docker build --tag osmtest:ci .
 
-      - name: Build and push image
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install and test
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e '.[dev]'
+          pytest
+
+      - uses: azure/setup-helm@v4
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
+
+      - name: Push tested image
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker build --tag "$image:$GITHUB_SHA" --tag "$image:latest" .
+          docker tag osmtest:ci "$image:$GITHUB_SHA"
+          docker tag osmtest:ci "$image:latest"
           docker push "$image:$GITHUB_SHA"
           docker push "$image:latest"
 
       - name: Configure kubectl
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         env:
           KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG }}
         run: |
@@ -48,9 +77,17 @@ jobs:
           kubectl version --client
 
       - name: Install Gateway API standard CRDs
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         run: kubectl apply --server-side -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml"
 
       - name: Install Traefik v3
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         run: |
           helm repo add traefik https://traefik.github.io/charts --force-update
           helm repo update traefik
@@ -61,6 +98,10 @@ jobs:
             --wait --timeout 5m
 
       - name: Install shared Gateway and issuer
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         env:
           APP_HOSTNAME: ${{ secrets.APP_HOSTNAME }}
           LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL }}
@@ -71,6 +112,10 @@ jobs:
             --set-string issuer.email="$LETSENCRYPT_EMAIL"
 
       - name: Configure image pull secret
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
@@ -81,6 +126,10 @@ jobs:
             --dry-run=client -o yaml | kubectl --namespace "$NAMESPACE" apply -f -
 
       - name: Deploy application
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/master'
         env:
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
