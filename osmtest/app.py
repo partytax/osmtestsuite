@@ -48,6 +48,10 @@ def _environment_config():
     }
 
 
+def _user_path(username):
+    return "/" + quote(username, safe="")
+
+
 def create_app(overrides=None):
     config = _environment_config()
     if overrides:
@@ -111,10 +115,12 @@ def create_app(overrides=None):
         return wrapped
 
     def render(name, **context):
+        viewer = current_user()
         return template(
             name,
             template_lookup=[str(PACKAGE_DIR / "templates")],
-            user=current_user(),
+            user=viewer,
+            my_tests_path=_user_path(viewer["username"]) if viewer else "",
             csrf=get_session()["csrf"],
             notice=request.query.get("notice"),
             **context,
@@ -279,27 +285,10 @@ def create_app(overrides=None):
 
     @app.get("/")
     def index():
-        with database.connect() as connection:
-            tests = connection.execute(
-                """
-                SELECT tests.*, users.username AS owner_name,
-                       test_types.name AS test_type_name,
-                       runs.completed_at, runs.result, runs.error_text,
-                       overpass_endpoints.name AS endpoint_name
-                FROM tests
-                JOIN users ON users.id = tests.user_id
-                JOIN test_types ON test_types.id = tests.test_type_id
-                LEFT JOIN runs ON runs.id = (
-                    SELECT latest.id FROM runs AS latest
-                    WHERE latest.test_id = tests.id
-                    ORDER BY latest.completed_at DESC, latest.id DESC LIMIT 1
-                )
-                LEFT JOIN overpass_endpoints
-                    ON overpass_endpoints.id = runs.endpoint_id
-                ORDER BY tests.name COLLATE NOCASE, tests.id
-                """
-            ).fetchall()
-        return render("index.tpl", title="Tests", tests=tests)
+        viewer = current_user()
+        if viewer:
+            session_redirect(_user_path(viewer["username"]))
+        session_redirect("/login")
 
     @app.get("/login")
     def login_form():
@@ -334,6 +323,8 @@ def create_app(overrides=None):
         session["username"] = user["username"]
         if not next_path.startswith("/") or next_path.startswith("//"):
             next_path = "/"
+        if next_path == "/":
+            next_path = _user_path(user["username"])
         session_redirect(next_path)
 
     @app.post("/logout")
@@ -341,7 +332,7 @@ def create_app(overrides=None):
         session = get_session()
         session.clear()
         session["csrf"] = secrets.token_urlsafe(32)
-        notice_redirect("/", "Logged out.")
+        notice_redirect("/login", "Logged out.")
 
     @app.get("/tests/new")
     @login_required
@@ -350,6 +341,7 @@ def create_app(overrides=None):
             "test_form.tpl",
             title="New test",
             action="/tests",
+            cancel_path=_user_path(current_user()["username"]),
             test=test_form_values(),
             errors=[],
             heading="New test",
@@ -366,6 +358,7 @@ def create_app(overrides=None):
                 "test_form.tpl",
                 title="New test",
                 action="/tests",
+                cancel_path=_user_path(current_user()["username"]),
                 test=values,
                 errors=errors,
                 heading="New test",
@@ -416,6 +409,7 @@ def create_app(overrides=None):
             title=test["name"],
             test=test,
             runs=runs,
+            owner_path=_user_path(test["owner_name"]),
             is_owner=bool(current_user() and current_user()["id"] == test["user_id"]),
         )
 
@@ -427,6 +421,7 @@ def create_app(overrides=None):
             "test_form.tpl",
             title=f"Edit {test['name']}",
             action=f"/tests/{test_id}",
+            cancel_path=f"/tests/{test_id}",
             test=test_form_values(test),
             errors=[],
             heading=f"Edit {test['name']}",
@@ -445,6 +440,7 @@ def create_app(overrides=None):
                 "test_form.tpl",
                 title="Edit test",
                 action=f"/tests/{test_id}",
+                cancel_path=f"/tests/{test_id}",
                 test=values,
                 errors=errors,
                 heading="Edit test",
@@ -512,7 +508,10 @@ def create_app(overrides=None):
             )
         if scheduler.scheduler.running:
             scheduler.remove(test_id)
-        notice_redirect("/", "Test and its run history deleted.")
+        notice_redirect(
+            _user_path(current_user()["username"]),
+            "Test and its run history deleted.",
+        )
 
     @app.get("/servers")
     def servers():
@@ -628,6 +627,42 @@ def create_app(overrides=None):
             )
         notice_redirect(
             "/servers", "Server deleted. Existing runs now show a deleted endpoint."
+        )
+
+    @app.get("/<username>")
+    def user_tests(username):
+        with database.connect() as connection:
+            profile_user = connection.execute(
+                "SELECT id, username FROM users WHERE username = ?", (username,)
+            ).fetchone()
+            if profile_user is None:
+                abort(404, "User not found")
+            tests = connection.execute(
+                """
+                SELECT tests.*, test_types.name AS test_type_name,
+                       runs.completed_at, runs.result, runs.error_text,
+                       overpass_endpoints.name AS endpoint_name
+                FROM tests
+                JOIN test_types ON test_types.id = tests.test_type_id
+                LEFT JOIN runs ON runs.id = (
+                    SELECT latest.id FROM runs AS latest
+                    WHERE latest.test_id = tests.id
+                    ORDER BY latest.completed_at DESC, latest.id DESC LIMIT 1
+                )
+                LEFT JOIN overpass_endpoints
+                    ON overpass_endpoints.id = runs.endpoint_id
+                WHERE tests.user_id = ?
+                ORDER BY tests.name COLLATE NOCASE, tests.id
+                """,
+                (profile_user["id"],),
+            ).fetchall()
+        viewer = current_user()
+        return render(
+            "index.tpl",
+            title=f"{profile_user['username']}'s Tests",
+            tests=tests,
+            profile_user=profile_user,
+            is_owner=bool(viewer and viewer["id"] == profile_user["id"]),
         )
 
     if config["scheduler_enabled"]:

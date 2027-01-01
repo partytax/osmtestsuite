@@ -31,6 +31,7 @@ tbody tr:nth-child(even) { background: #f3f7fa; }
 .status.never { color: #4d555d; background: #e5e8eb; border: 1px solid #c1c7cc; }
 .stacked { max-width: 850px; }
 .stacked.narrow { max-width: 420px; }
+.stacked > button { margin-top: 1rem; }
 label { display: block; font-weight: bold; margin-top: 1rem; margin-bottom: .25rem; }
 input, textarea, button { font: inherit; }
 input:not([type="checkbox"]):not([type="hidden"]), textarea { width: 100%; padding: .5rem; border: 1px solid #7d8b96; border-radius: 2px; background: white; }

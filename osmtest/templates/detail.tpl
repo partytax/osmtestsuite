@@ -1,4 +1,9 @@
 % include('header.tpl')
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{{owner_path}}">{{test['owner_name']}}'s Tests</a>
+  <span aria-hidden="true">/</span>
+  <span>{{test['name']}}</span>
+</nav>
 <div class="page-heading">
   <div>
     <h1>{{test['name']}}</h1>

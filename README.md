@@ -1,6 +1,6 @@
 # OSM Test Suite
 
-A small web application for checking OpenStreetMap data with Overpass queries. Each **Count** test compares the `total` returned by Overpass with a desired integer. Runs are public; changes require a login.
+A small web application for checking OpenStreetMap data with Overpass queries. Each **Count** test compares the `total` returned by Overpass with a desired integer. Each user's public test list lives at `/<username>`; anyone can read it, but only the owner can change their tests. `/` sends logged-in users to their own list and anonymous visitors to login.
 
 ## Run locally
 

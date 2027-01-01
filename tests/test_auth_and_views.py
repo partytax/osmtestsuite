@@ -4,17 +4,23 @@ from osmtest.auth import hash_password
 
 
 def test_public_reads_and_login(client):
-    client.get("/", status=200)
+    root = client.get("/", status=302)
+    assert root.location.endswith("/login")
+    client.get("/admin", status=200)
+    client.get("/missing-user", status=404)
     client.get("/servers", status=200)
     client.get("/tests/new", status=302)
     client.post("/tests", status=403)
 
 
 def test_site_chrome_and_native_action_buttons(logged_in):
-    home = logged_in.get("/")
-    assert "<title>Tests · OSM Test Suite</title>" in home.text
+    root = logged_in.get("/", status=302)
+    assert root.location.endswith("/admin")
+    home = logged_in.get("/admin")
+    assert home.html.title.string == "admin's Tests · OSM Test Suite"
     assert '<a class="brand" href="/">OSM Test Suite</a>' in home.text
-    assert "<h1>Tests</h1>" in home.text
+    assert '<a href="/admin">My tests</a>' in home.text
+    assert "<h1>admin's Tests</h1>" in home.text
     assert '<form method="get" action="/tests/new">' in home.text
     assert '<button type="submit">Create a test</button>' in home.text
     assert "Small tests for a very large map" not in home.text
@@ -41,9 +47,10 @@ def test_login_logout_and_csrf(client):
     form["password"] = "correct horse battery staple"
     response = form.submit().follow()
     assert "Signed in as admin" in response.text
+    assert "admin's Tests" in response.text
 
     client.post("/servers", status=403)
-    logout = client.get("/").forms[0]
+    logout = client.get("/admin").forms[0]
     assert "Logged out" in logout.submit().follow().text
 
 
@@ -64,7 +71,7 @@ def test_create_edit_and_public_detail(logged_in):
     form["name"] = "A renamed count"
     assert "schedule updated" in form.submit().follow().text
 
-    anonymous = logged_in.get("/")
+    anonymous = logged_in.get("/admin")
     assert "A renamed count" in anonymous.text
     assert "% include('status.tpl'" not in anonymous.text
     assert "Not run" in anonymous.text
@@ -77,9 +84,13 @@ def test_create_edit_and_public_detail(logged_in):
     detail = logged_in.get("/tests/1")
     assert "% include('status.tpl'" not in detail.text
     assert "Pass" in detail.text
+    assert '<a href="/admin">admin\'s Tests</a>' in detail.text
 
     fresh_client = logged_in.__class__(logged_in.app)
     fresh_client.get("/tests/1", status=200)
+    public_list = fresh_client.get("/admin", status=200)
+    assert "A renamed count" in public_list.text
+    assert "Create a test" not in public_list.text
 
 
 def test_test_validation(logged_in):
@@ -110,12 +121,19 @@ def test_only_owner_can_change_or_run_test(app, logged_in):
             "INSERT INTO users (username, password_hash) VALUES (?, ?)",
             ("other", hash_password("other-password")),
         )
-    logged_in.get("/").forms[0].submit()
+    logged_in.get("/admin").forms[0].submit()
     page = logged_in.get("/login")
     form = page.forms[0]
     form["username"] = "other"
     form["password"] = "other-password"
     form.submit()
+
+    other_page = logged_in.get("/other", status=200)
+    assert "Owned test" not in other_page.text
+    assert "Create a test" in other_page.text
+    admin_page = logged_in.get("/admin", status=200)
+    assert "Owned test" in admin_page.text
+    assert "Create a test" not in admin_page.text
 
     logged_in.get("/tests/1", status=200)
     logged_in.get("/tests/1/edit", status=403)

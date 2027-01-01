@@ -5,8 +5,9 @@
 * Allows user to create tests
 * A test consists of an overpass query along with a desired result
 * Each test is run daily by default, but interval can be configured
-* Main page is a list of these tests with friendly name, queried area (user-entered label), and most recent result
-* Clicking on a test goes to a detail page: name at top, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
+* Each user has a public test-list page at `/username`; there is no global test-list page. `/` sends logged-in users to their own list and anonymous users to login
+* Each list shows friendly name, queried area (user-entered label), and most recent result
+* Clicking on a test goes to `/tests/id`: name at top, a breadcrumb back to the owner's test list, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
 * Tests can be edited only by their owner
 * Hardcoded admin username/password at deploy time
 
@@ -41,6 +42,7 @@
 * Reads are public; all writes (create, edit, enable/disable, delete, run) require login
 * Only a test's owner can edit or delete it; only a test's owner can enable/disable or run it
 * Creating a test makes the logged-in user its owner
+* Future usernames must be valid single URL path segments: use lowercase letters, digits, hyphens, and underscores, with no spaces or slashes, and avoid reserved routes such as `login`, `servers`, `tests`, `static`, and `healthz`
 * Overpass endpoints are shared globally and are not owned by individual users
 * Single admin seeded at deploy time from environment variables (Helm secret)
 * Password stored as a salted hash (stdlib scrypt — simplest secure option)

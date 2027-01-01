@@ -45,5 +45,5 @@
     <button type="submit" form="cancel-form">Cancel</button>
   </div>
 </form>
-<form id="cancel-form" method="get" action="{{'/tests/' + str(test['id']) if test.get('id') else '/'}}"></form>
+<form id="cancel-form" method="get" action="{{cancel_path}}"></form>
 % include('footer.tpl')
