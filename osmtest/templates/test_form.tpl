@@ -41,7 +41,7 @@
   </div>
   <label class="checkbox"><input type="checkbox" name="enabled" value="1" {{'checked' if test['enabled'] else ''}}> Enabled</label>
   <div class="actions">
-    <button type="submit">Save test</button>
+    <button type="submit">Save</button>
     <button type="submit" form="cancel-form">Cancel</button>
   </div>
 </form>
