@@ -19,6 +19,7 @@ def test_site_chrome_and_native_action_buttons(logged_in):
     home = logged_in.get("/admin")
     assert home.html.title.string == "admin's Tests · OSM Test Suite"
     assert '<a class="brand" href="/">OSM Test Suite</a>' in home.text
+    assert '<link rel="stylesheet" href="/static/style.css?v=6">' in home.text
     assert '<a href="/admin">My tests</a>' in home.text
     assert "<h1>admin's Tests</h1>" in home.text
     assert '<form method="get" action="/tests/new">' in home.text
@@ -65,6 +66,13 @@ def test_create_edit_and_public_detail(logged_in):
     detail = logged_in.get(location).follow() if location.endswith("/") else logged_in.get(location)
     assert "One node" in detail.text
     assert "node(1);" in detail.text
+    assert "<h2>Configuration</h2>" in detail.text
+    assert "<h2>Schedule</h2>" not in detail.text
+    for label in ("Location", "Type", "Cadence", "Anchor time", "Desired result", "Owner"):
+        assert f'<th scope="row">{label}</th>' in detail.text
+    assert '<th scope="row">Owner</th><td><a href="/admin">admin</a></td>' in detail.text
+    assert 'aria-label="Breadcrumb"' not in detail.text
+    assert "Whole map · Count · owned by" not in detail.text
 
     edit = logged_in.get("/tests/1/edit")
     form = edit.forms[1]
@@ -85,7 +93,6 @@ def test_create_edit_and_public_detail(logged_in):
     assert '<td class="result-cell pass">' in detail.text
     assert "Pass" in detail.text
     assert "✓" not in detail.text
-    assert '<a href="/admin">admin\'s Tests</a>' in detail.text
 
     anonymous = logged_in.get("/admin")
     assert '<td class="result-cell pass">' in anonymous.text
@@ -95,6 +102,28 @@ def test_create_edit_and_public_detail(logged_in):
     public_list = fresh_client.get("/admin", status=200)
     assert "A renamed count" in public_list.text
     assert "Create a test" not in public_list.text
+
+    with logged_in.app.state.database.connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO tests (
+                name, query, desired_result, test_type_id, user_id, area_name,
+                enabled, run_time_utc, interval_seconds
+            )
+            SELECT 'Disabled count', query, desired_result, test_type_id, user_id,
+                   area_name, 0, run_time_utc, interval_seconds
+            FROM tests WHERE id = 1
+            """
+        )
+    test_list = logged_in.get("/admin")
+    tables = test_list.html.find_all("table")
+    assert len(tables) == 2
+    assert "A renamed count" in tables[0].text
+    assert "Disabled count" not in tables[0].text
+    assert "disabled-tests" in tables[1]["class"]
+    assert "Disabled count" in tables[1].text
+    assert "A renamed count" not in tables[1].text
+    assert test_list.html.find("th", string="State") is None
 
 
 def test_test_validation(logged_in):

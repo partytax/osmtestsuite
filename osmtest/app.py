@@ -661,6 +661,8 @@ def create_app(overrides=None):
             "index.tpl",
             title=f"{profile_user['username']}'s Tests",
             tests=tests,
+            enabled_tests=[test for test in tests if test["enabled"]],
+            disabled_tests=[test for test in tests if not test["enabled"]],
             profile_user=profile_user,
             is_owner=bool(viewer and viewer["id"] == profile_user["id"]),
         )

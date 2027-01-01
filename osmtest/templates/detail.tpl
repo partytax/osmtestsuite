@@ -1,13 +1,7 @@
 % include('header.tpl')
-<nav class="breadcrumb" aria-label="Breadcrumb">
-  <a href="{{owner_path}}">{{test['owner_name']}}'s Tests</a>
-  <span aria-hidden="true">/</span>
-  <span>{{test['name']}}</span>
-</nav>
 <div class="page-heading">
   <div>
     <h1>{{test['name']}}</h1>
-    <p>{{test['area_name']}} · {{test['test_type_name']}} · owned by {{test['owner_name']}}</p>
   </div>
   <div>{{'Enabled' if test['enabled'] else 'Disabled'}}</div>
 </div>
@@ -31,8 +25,17 @@
 </div>
 % end
 <section>
-  <h2>Schedule</h2>
-  <p>Every {{test['interval_seconds']}} seconds, anchored at <time data-local datetime="{{test['run_time_utc']}}">{{test['run_time_utc']}}</time>. Desired count: <strong>{{test['desired_result']}}</strong>.</p>
+  <h2>Configuration</h2>
+  <table class="configuration">
+    <tbody>
+      <tr><th scope="row">Location</th><td>{{test['area_name']}}</td></tr>
+      <tr><th scope="row">Type</th><td>{{test['test_type_name']}}</td></tr>
+      <tr><th scope="row">Cadence</th><td>Every {{test['interval_seconds']}} seconds</td></tr>
+      <tr><th scope="row">Anchor time</th><td><time data-local datetime="{{test['run_time_utc']}}">{{test['run_time_utc']}}</time></td></tr>
+      <tr><th scope="row">Desired result</th><td>{{test['desired_result']}}</td></tr>
+      <tr><th scope="row">Owner</th><td><a href="{{owner_path}}">{{test['owner_name']}}</a></td></tr>
+    </tbody>
+  </table>
 </section>
 <details class="query">
   <summary>Overpass query</summary>
