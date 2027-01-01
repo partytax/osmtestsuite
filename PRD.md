@@ -5,7 +5,9 @@
 * Allows user to create tests
 * A test consists of an overpass query along with a desired result
 * Each test is run daily by default, but interval can be configured
-* Each user has a public test-list page at `/username`; there is no global test-list page. `/` sends logged-in users to their own list and anonymous users to login
+* Each user has a public test-list page at `/users/username`; there is no global test-list page. `/` sends logged-in users to their own list and anonymous users to `/users`
+* `/users` is a public directory containing only username links and test counts, including users with zero tests; it shows no run outcomes. The Users navigation link is visible to anonymous and logged-in users
+* Old root-level `/username` profile routes are not retained or redirected
 * Each list shows friendly name, queried area (user-entered label), latest desired and actual counts, most recent result, and latest run time
 * Clicking on a test goes to `/tests/id`: name at top, a breadcrumb back to the owner's test list, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
 * Tests can be edited only by their owner
@@ -39,13 +41,13 @@
 * Security: Civo's default firewall rules are permissive and apply to managed K3s, not just VPS — the auto-created cluster firewall opens the Kubernetes API (6443) to 0.0.0.0/0. Tighten before production: restrict 6443 to an admin/bastion IP (kubectl via SSH tunnel), restrict SSH, and allow only the ingress path (Civo LB → NodePorts → Traefik) plus required inter-node traffic
 
 ## Auth
-* Public test lists and test details are readable without login; all writes (create, edit, enable/disable, delete, run) require login
+* The user directory, public test lists, and test details are readable without login; all writes (create, edit, enable/disable, delete, run) require login
 * Only a test's owner can edit or delete it; only a test's owner can enable/disable or run it
 * Creating a test makes the logged-in user its owner
 * Signup requires a valid, unused invite code; redeeming a code and creating its user happen in one transaction, and codes are single-use
 * Admins create invite codes at `/invites`; plaintext codes are shown once and only their SHA-256 hashes are stored
 * `/invites` and every `/servers` route are admin-only, and their navigation links are shown only to admins
-* Signup usernames must be valid single URL path segments: use lowercase letters, digits, hyphens, and underscores, with no spaces or slashes, and avoid reserved routes such as `login`, `logout`, `signup`, `invites`, `servers`, `tests`, `static`, and `healthz`
+* Signup usernames must be valid single URL path segments: use lowercase letters, digits, hyphens, and underscores, with no spaces or slashes; profile URLs are namespaced under `/users` so application routes do not conflict with usernames
 * Overpass endpoints are shared globally and are not owned by individual users
 * Single admin seeded at deploy time from environment variables (Helm secret); existing databases gain an admin flag without losing users
 * Password stored as a salted hash (stdlib scrypt — simplest secure option); signup passwords must contain at least 12 characters

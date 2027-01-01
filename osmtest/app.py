@@ -35,16 +35,6 @@ from .scheduler import TestScheduler
 PACKAGE_DIR = Path(__file__).resolve().parent
 SESSION_COOKIE = "osmtest_session"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-RESERVED_USERNAMES = {
-    "healthz",
-    "invites",
-    "login",
-    "logout",
-    "servers",
-    "signup",
-    "static",
-    "tests",
-}
 
 
 def _utc_now():
@@ -73,7 +63,7 @@ def _environment_config():
 
 
 def _user_path(username):
-    return "/" + quote(username, safe="")
+    return "/users/" + quote(username, safe="")
 
 
 def create_app(overrides=None):
@@ -339,7 +329,7 @@ def create_app(overrides=None):
         viewer = current_user()
         if viewer:
             session_redirect(_user_path(viewer["username"]))
-        session_redirect("/login")
+        session_redirect("/users")
 
     @app.get("/login")
     def login_form():
@@ -402,8 +392,6 @@ def create_app(overrides=None):
                 "Username must use only lowercase letters, digits, hyphens, and "
                 "underscores, and be at most 100 characters."
             )
-        elif username in RESERVED_USERNAMES:
-            errors.append("That username is reserved.")
         if len(password) < 12:
             errors.append("Password must be at least 12 characters.")
         elif len(password) > 1024:
@@ -805,7 +793,29 @@ def create_app(overrides=None):
             "/servers", "Server deleted. Existing runs now show a deleted endpoint."
         )
 
-    @app.get("/<username>")
+    @app.get("/users")
+    def users():
+        with database.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT users.username, COUNT(tests.id) AS test_count
+                FROM users
+                LEFT JOIN tests ON tests.user_id = users.id
+                GROUP BY users.id, users.username
+                ORDER BY users.username COLLATE NOCASE, users.id
+                """
+            ).fetchall()
+        directory = [
+            {
+                "username": row["username"],
+                "test_count": row["test_count"],
+                "profile_path": _user_path(row["username"]),
+            }
+            for row in rows
+        ]
+        return render("users.tpl", title="Users", directory=directory)
+
+    @app.get("/users/<username>")
     def user_tests(username):
         with database.connect() as connection:
             profile_user = connection.execute(

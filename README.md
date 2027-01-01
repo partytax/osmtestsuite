@@ -1,6 +1,6 @@
 # OSM Test Suite
 
-A small web application for checking OpenStreetMap data with Overpass queries. Each **Count** test compares the `total` returned by Overpass with a desired integer. Each user's public test list lives at `/<username>`; anyone can read it, but only the owner can change their tests. `/` sends logged-in users to their own list and anonymous visitors to login.
+A small web application for checking OpenStreetMap data with Overpass queries. Each **Count** test compares the `total` returned by Overpass with a desired integer. Each user's public test list lives at `/users/<username>`; anyone can read it, but only the owner can change their tests. `/users` is a public directory showing only usernames and test counts. `/` sends logged-in users to their own list and anonymous visitors to the directory.
 
 Signup requires a single-use invite code. The configured administrator can create codes at `/invites`; the plaintext code is shown once and only its hash is stored. `/invites` and `/servers`, including Overpass endpoint management, are admin-only.
 

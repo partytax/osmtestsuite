@@ -6,9 +6,16 @@ from osmtest.db import Database
 
 def test_public_reads_and_login(client):
     root = client.get("/", status=302)
-    assert root.location.endswith("/login")
-    client.get("/admin", status=200)
-    client.get("/missing-user", status=404)
+    assert root.location.endswith("/users")
+    directory = client.get("/users")
+    assert '<a href="/users">Users</a>' in directory.text
+    assert '<a href="/users/admin">admin</a>' in directory.text
+    assert directory.html.find("th", string="Tests") is not None
+    assert "Pass" not in directory.text
+    assert "Fail" not in directory.text
+    client.get("/users/admin", status=200)
+    client.get("/users/missing-user", status=404)
+    client.get("/admin", status=404)
     client.get("/servers", status=302)
     client.get("/invites", status=302)
     client.get("/signup", status=200)
@@ -18,12 +25,13 @@ def test_public_reads_and_login(client):
 
 def test_site_chrome_and_native_action_buttons(logged_in):
     root = logged_in.get("/", status=302)
-    assert root.location.endswith("/admin")
-    home = logged_in.get("/admin")
+    assert root.location.endswith("/users/admin")
+    home = logged_in.get("/users/admin")
     assert home.html.title.string == "admin's Tests · OSM Test Suite"
     assert '<a class="brand" href="/">OSM Test Suite</a>' in home.text
     assert '<link rel="stylesheet" href="/static/style.css?v=7">' in home.text
-    assert '<a href="/admin">My tests</a>' in home.text
+    assert '<a href="/users/admin">My tests</a>' in home.text
+    assert '<a href="/users">Users</a>' in home.text
     assert "<h1>admin's Tests</h1>" in home.text
     assert '<form method="get" action="/tests/new">' in home.text
     assert '<button type="submit">Create a test</button>' in home.text
@@ -57,7 +65,7 @@ def test_login_logout_and_csrf(client):
     assert "admin's Tests" in response.text
 
     client.post("/servers", status=403)
-    logout = client.get("/admin").forms[0]
+    logout = client.get("/users/admin").forms[0]
     assert "Logged out" in logout.submit().follow().text
 
 
@@ -159,7 +167,7 @@ def test_create_edit_and_public_detail(logged_in):
     assert "<h2>Schedule</h2>" not in detail.text
     for label in ("Location", "Type", "Cadence", "Anchor time", "Desired result", "Owner"):
         assert f'<th scope="row">{label}</th>' in detail.text
-    assert '<th scope="row">Owner</th><td><a href="/admin">admin</a></td>' in detail.text
+    assert '<th scope="row">Owner</th><td><a href="/users/admin">admin</a></td>' in detail.text
     assert 'aria-label="Breadcrumb"' not in detail.text
     assert "Whole map · Count · owned by" not in detail.text
 
@@ -168,7 +176,7 @@ def test_create_edit_and_public_detail(logged_in):
     form["name"] = "A renamed count"
     assert "schedule updated" in form.submit().follow().text
 
-    anonymous = logged_in.get("/admin")
+    anonymous = logged_in.get("/users/admin")
     assert "A renamed count" in anonymous.text
     assert '<td class="result-cell never">' in anonymous.text
     assert "Not run" in anonymous.text
@@ -195,7 +203,7 @@ def test_create_edit_and_public_detail(logged_in):
         "Fail",
     ]
 
-    anonymous = logged_in.get("/admin")
+    anonymous = logged_in.get("/users/admin")
     assert '<td class="result-cell fail">' in anonymous.text
     assert anonymous.html.find("th", string="Latest desired") is not None
     assert anonymous.html.find("th", string="Latest actual") is not None
@@ -208,7 +216,7 @@ def test_create_edit_and_public_detail(logged_in):
 
     fresh_client = logged_in.__class__(logged_in.app)
     fresh_client.get("/tests/1", status=200)
-    public_list = fresh_client.get("/admin", status=200)
+    public_list = fresh_client.get("/users/admin", status=200)
     assert "A renamed count" in public_list.text
     assert "Create a test" not in public_list.text
 
@@ -224,7 +232,7 @@ def test_create_edit_and_public_detail(logged_in):
             FROM tests WHERE id = 1
             """
         )
-    test_list = logged_in.get("/admin")
+    test_list = logged_in.get("/users/admin")
     tables = test_list.html.find_all("table")
     assert len(tables) == 2
     assert "A renamed count" in tables[0].text
@@ -235,6 +243,13 @@ def test_create_edit_and_public_detail(logged_in):
     assert test_list.html.find("th", string="State") is None
     disabled_detail = logged_in.get("/tests/2")
     assert "<h1>Disabled count (disabled)</h1>" in disabled_detail.text
+
+    directory = fresh_client.get("/users")
+    directory_cells = directory.html.select_one("tbody tr").find_all("td")
+    assert [cell.get_text(strip=True) for cell in directory_cells] == ["admin", "2"]
+    assert directory_cells[0].find("a")["href"] == "/users/admin"
+    assert "Pass" not in directory.text
+    assert "Fail" not in directory.text
 
 
 def test_test_validation(logged_in):
@@ -265,17 +280,17 @@ def test_only_owner_can_change_or_run_test(app, logged_in):
             "INSERT INTO users (username, password_hash) VALUES (?, ?)",
             ("other", hash_password("other-password")),
         )
-    logged_in.get("/admin").forms[0].submit()
+    logged_in.get("/users/admin").forms[0].submit()
     page = logged_in.get("/login")
     form = page.forms[0]
     form["username"] = "other"
     form["password"] = "other-password"
     form.submit()
 
-    other_page = logged_in.get("/other", status=200)
+    other_page = logged_in.get("/users/other", status=200)
     assert "Owned test" not in other_page.text
     assert "Create a test" in other_page.text
-    admin_page = logged_in.get("/admin", status=200)
+    admin_page = logged_in.get("/users/admin", status=200)
     assert "Owned test" in admin_page.text
     assert "Create a test" not in admin_page.text
 

@@ -11,6 +11,7 @@
   <div class="wrap">
     <a class="brand" href="/">OSM Test Suite</a>
     <nav aria-label="Main navigation">
+      <a href="/users">Users</a>
       % if user:
         <a href="{{my_tests_path}}">My tests</a>
       % end
