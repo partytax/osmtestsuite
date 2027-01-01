@@ -7,7 +7,6 @@
 * Each test is run daily by default, but interval can be configured
 * Each user has a public test-list page at `/users/username`; there is no global test-list page. `/` sends logged-in users to their own list and anonymous users to `/users`
 * `/users` is a public directory containing only username links and test counts, including users with zero tests; it shows no run outcomes. The Users navigation link is visible to anonymous and logged-in users
-* Old root-level `/username` profile routes are not retained or redirected
 * Each list shows friendly name, queried area (user-entered label), latest desired and actual counts, most recent result, and latest run time
 * Clicking on a test goes to `/tests/id`: name at top, a breadcrumb back to the owner's test list, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
 * Tests can be edited only by their owner
@@ -99,7 +98,7 @@
 * Store queries in database
 * Enable SQLite WAL mode + busy_timeout to handle concurrent writes
 
-## Tests
+## OSM Tests
 * Each test's query targets a particular OSM boundary; the area name is a user-entered label (not enforced)
 * Overpass servers are managed by admins on an admin-only servers page; the endpoints are shared by all users
 * Queries are run against a random server from the shared Overpass endpoints list
