@@ -46,12 +46,14 @@
   % if runs:
   <table>
     <thead>
-      <tr><th scope="col">Completed</th><th scope="col">Result</th><th scope="col">Overpass server</th><th scope="col">Error</th></tr>
+      <tr><th scope="col">Completed</th><th scope="col">Desired</th><th scope="col">Actual</th><th scope="col">Result</th><th scope="col">Overpass server</th><th scope="col">Error</th></tr>
     </thead>
     <tbody>
     % for run in runs:
       <tr>
         <td><time data-local datetime="{{run['completed_at']}}">{{run['completed_at']}}</time></td>
+        <td>{{run['desired_result'] if run['desired_result'] is not None else '—'}}</td>
+        <td>{{run['actual_result'] if run['actual_result'] is not None else '—'}}</td>
         <td class="result-cell {{run['result'].lower()}}">
           {{run['result']}}
         </td>

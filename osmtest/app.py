@@ -816,7 +816,10 @@ def create_app(overrides=None):
             tests = connection.execute(
                 """
                 SELECT tests.*, test_types.name AS test_type_name,
-                       runs.completed_at, runs.result, runs.error_text,
+                       runs.completed_at,
+                       runs.desired_result AS latest_desired_result,
+                       runs.actual_result AS latest_actual_result,
+                       runs.result, runs.error_text,
                        overpass_endpoints.name AS endpoint_name
                 FROM tests
                 JOIN test_types ON test_types.id = tests.test_type_id

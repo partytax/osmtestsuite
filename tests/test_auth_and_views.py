@@ -174,16 +174,36 @@ def test_create_edit_and_public_detail(logged_in):
 
     with logged_in.app.state.database.connect() as connection:
         connection.execute(
-            "INSERT INTO runs (completed_at, test_id, result) VALUES (?, 1, 'Pass')",
+            """
+            INSERT INTO runs (completed_at, test_id, desired_result, actual_result, result)
+            VALUES (?, 1, 1, 0, 'Fail')
+            """,
             ("2026-01-01T00:00:00Z",),
         )
     detail = logged_in.get("/tests/1")
-    assert '<td class="result-cell pass">' in detail.text
-    assert "Pass" in detail.text
+    assert '<td class="result-cell fail">' in detail.text
+    assert "Fail" in detail.text
     assert "✓" not in detail.text
+    runs_table = detail.html.find("h2", string="Runs").find_next("table")
+    assert runs_table.find("th", string="Desired") is not None
+    assert runs_table.find("th", string="Actual") is not None
+    run_cells = runs_table.select_one("tbody tr").find_all("td")
+    assert [cell.get_text(strip=True) for cell in run_cells[1:4]] == [
+        "1",
+        "0",
+        "Fail",
+    ]
 
     anonymous = logged_in.get("/admin")
-    assert '<td class="result-cell pass">' in anonymous.text
+    assert '<td class="result-cell fail">' in anonymous.text
+    assert anonymous.html.find("th", string="Latest desired") is not None
+    assert anonymous.html.find("th", string="Latest actual") is not None
+    latest_cells = anonymous.html.select_one("table.tests tbody tr").find_all("td")
+    assert [cell.get_text(strip=True) for cell in latest_cells[3:6]] == [
+        "1",
+        "0",
+        "Fail",
+    ]
 
     fresh_client = logged_in.__class__(logged_in.app)
     fresh_client.get("/tests/1", status=200)
@@ -306,6 +326,22 @@ def test_legacy_database_gains_admin_role_and_invites(tmp_path):
             "INSERT INTO users (username, password_hash) VALUES (?, ?)",
             ("admin", hash_password("old-password")),
         )
+        connection.execute(
+            """
+            CREATE TABLE runs (
+                id INTEGER PRIMARY KEY,
+                completed_at TEXT NOT NULL,
+                test_id INTEGER NOT NULL,
+                result TEXT NOT NULL,
+                error_text TEXT,
+                endpoint_id INTEGER
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO runs (completed_at, test_id, result) VALUES (?, 1, 'Pass')",
+            ("2026-01-01T00:00:00Z",),
+        )
 
     database = Database(path, "admin", "new-password")
     database.initialize()
@@ -315,6 +351,9 @@ def test_legacy_database_gains_admin_role_and_invites(tmp_path):
         ).fetchone()
         assert dict(admin) == {"username": "admin", "is_admin": 1}
         connection.execute("SELECT * FROM invites").fetchall()
+        legacy_run = connection.execute("SELECT * FROM runs").fetchone()
+        assert legacy_run["desired_result"] is None
+        assert legacy_run["actual_result"] is None
 
 
 def test_database_foreign_keys_and_indexes(app):

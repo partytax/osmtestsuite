@@ -70,7 +70,7 @@ Use exactly one application worker: SQLite, the in-process per-test locks, and A
 
 The scheduler is rebuilt from SQLite when the process starts. It uses an `IntervalTrigger` anchored at each test's stored UTC run time. Missed runs more than one second late are not replayed. Scheduled and manual runs use the same non-blocking per-test lock; a second request is skipped without adding a run. Disabling prevents new runs but cannot interrupt an active one. Deletion is refused while a test is running.
 
-The runner makes one POST with the form field `data`, using a 10-second connection timeout and 60-second read timeout. It has no retries or failover. All non-count outcomes, including HTTP errors and invalid JSON, become Error runs with the complete available response body and error detail.
+The runner makes one POST with the form field `data`, using a 10-second connection timeout and 60-second read timeout. It has no retries or failover. Every run stores the desired count and, when one can be parsed, the actual count. Test lists show the latest values and the detail page shows them for every run. All non-count outcomes, including HTTP errors and invalid JSON, become Error runs with the complete available response body and error detail; their actual count is unavailable.
 
 ## Deployment
 

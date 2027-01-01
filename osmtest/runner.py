@@ -77,10 +77,11 @@ class Runner:
 
             if endpoints:
                 endpoint = random.choice(endpoints)
-                result, error = self._execute(test, endpoint)
+                result, actual, error = self._execute(test, endpoint)
                 endpoint_id = endpoint["id"]
             else:
                 result = "Error"
+                actual = None
                 error = "No Overpass endpoints are configured."
                 endpoint_id = None
 
@@ -90,11 +91,20 @@ class Runner:
                 connection.execute(
                     """
                     INSERT INTO runs
-                        (completed_at, test_id, result, error_text, endpoint_id)
-                    VALUES (?, ?, ?, ?,
+                        (completed_at, test_id, desired_result, actual_result,
+                         result, error_text, endpoint_id)
+                    VALUES (?, ?, ?, ?, ?, ?,
                         (SELECT id FROM overpass_endpoints WHERE id = ?))
                     """,
-                    (utc_now(), test_id, result, error, endpoint_id),
+                    (
+                        utc_now(),
+                        test_id,
+                        test["desired_result"],
+                        actual,
+                        result,
+                        error,
+                        endpoint_id,
+                    ),
                 )
             return RunOutcome("completed", result, error)
         finally:
@@ -126,27 +136,28 @@ class Runner:
             if not response.ok:
                 return (
                     "Error",
+                    None,
                     f"HTTP {response.status_code} {response.reason}\n{body}",
                 )
             try:
                 payload = response.json()
             except (requests.exceptions.JSONDecodeError, json.JSONDecodeError) as error:
-                return "Error", f"Invalid JSON response: {error}\n{body}"
+                return "Error", None, f"Invalid JSON response: {error}\n{body}"
             try:
                 actual = parse_count(payload)
             except ValueError as error:
-                return "Error", f"Invalid count response: {error}\n{body}"
+                return "Error", None, f"Invalid count response: {error}\n{body}"
             if actual == test["desired_result"]:
-                return "Pass", None
-            return "Fail", None
+                return "Pass", actual, None
+            return "Fail", actual, None
         except requests.RequestException as error:
             detail = f"{type(error).__name__}: {error}"
             if response is not None:
                 detail += f"\n{response.text}"
-            return "Error", detail
+            return "Error", None, detail
         except Exception as error:
             # A malformed server response must become an Error run, not kill a job.
             detail = f"{type(error).__name__}: {error}"
             if response is not None:
                 detail += f"\n{response.text}"
-            return "Error", detail
+            return "Error", None, detail

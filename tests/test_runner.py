@@ -53,7 +53,38 @@ def test_empty_endpoint_list_creates_error_run(app):
     with app.state.database.connect() as connection:
         run = connection.execute("SELECT * FROM runs").fetchone()
         assert "No Overpass endpoints" in run["error_text"]
+        assert run["desired_result"] == 1
+        assert run["actual_result"] is None
         assert run["endpoint_id"] is None
+
+
+def test_failed_run_records_desired_and_actual_counts(app, monkeypatch):
+    with app.state.database.connect() as connection:
+        connection.execute(
+            "INSERT INTO overpass_endpoints (name, url) VALUES (?, ?)",
+            ("main", "https://example.test/interpreter"),
+        )
+    test_id = add_test(app, desired=1)
+
+    class Response:
+        ok = True
+        text = '{"elements":[{"tags":{"total":"0"}}]}'
+
+        @staticmethod
+        def json():
+            return {"elements": [{"tags": {"total": "0"}}]}
+
+    monkeypatch.setattr(
+        "osmtest.runner.requests.post", lambda *args, **kwargs: Response()
+    )
+    outcome = app.state.runner.run_test(test_id)
+
+    assert outcome.state == "completed"
+    assert outcome.result == "Fail"
+    with app.state.database.connect() as connection:
+        run = connection.execute("SELECT * FROM runs").fetchone()
+        assert run["desired_result"] == 1
+        assert run["actual_result"] == 0
 
 
 def test_disabled_test_does_not_create_run(app):
@@ -109,7 +140,7 @@ def test_endpoint_deleted_during_request_preserves_run(app, monkeypatch):
             connection.execute(
                 "DELETE FROM overpass_endpoints WHERE id = ?", (endpoint["id"],)
             )
-        return "Pass", None
+        return "Pass", 1, None
 
     monkeypatch.setattr(app.state.runner, "_execute", execute_and_delete_endpoint)
     outcome = app.state.runner.run_test(test_id)
@@ -119,6 +150,8 @@ def test_endpoint_deleted_during_request_preserves_run(app, monkeypatch):
     with app.state.database.connect() as connection:
         run = connection.execute("SELECT * FROM runs").fetchone()
         assert run["result"] == "Pass"
+        assert run["desired_result"] == 1
+        assert run["actual_result"] == 1
         assert run["endpoint_id"] is None
 
 

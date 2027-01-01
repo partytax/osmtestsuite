@@ -6,7 +6,7 @@
 * A test consists of an overpass query along with a desired result
 * Each test is run daily by default, but interval can be configured
 * Each user has a public test-list page at `/username`; there is no global test-list page. `/` sends logged-in users to their own list and anonymous users to login
-* Each list shows friendly name, queried area (user-entered label), and most recent result
+* Each list shows friendly name, queried area (user-entered label), latest desired and actual counts, most recent result, and latest run time
 * Clicking on a test goes to `/tests/id`: name at top, a breadcrumb back to the owner's test list, query collapsed (click to expand), then a table of runs and results; each error run includes the full error text
 * Tests can be edited only by their owner
 * Hardcoded admin username/password at deploy time
@@ -77,6 +77,8 @@
     * Runs
         * Completion timestamp in UTC
         * Test
+        * Desired count at the time of the run
+        * Actual count, or null when no count could be parsed
         * Result: Pass, Fail, or Error
         * Full error text, when the result is Error
         * Overpass endpoint, or null if the endpoint was later deleted
@@ -112,6 +114,7 @@
     * Error (red explosion on black square)
 * Result detection: a comparable count produces Pass or Fail; every other outcome produces Error, including syntax errors, invalid result types, timeouts, HTTP errors, rate limiting, and network failures
 * Store the full error text with the run and make it available on the test detail page
+* Every new run stores the desired count and, when available, the actual count; show both on test lists and in run history, with legacy or unavailable values displayed as dashes
 * By default, tests run daily at the time the user creates them
 * Time stored in UTC and translated in JavaScript to user time zone before presentation
 * More test types will be created, but this initial type will be called "Count"
@@ -136,5 +139,4 @@
 * Application logging and monitoring
 * Periodic SQLite .backup to object storage, with retention and restore testing
 * Running-state spinner on the main page (test-ipv6.com style)
-* Richer Runs table: store the actual count separately per run, so failures show the number that caused them
 * Better Terraform state management: remote state with locking (e.g., Civo object store backend) instead of a local file; optionally evaluate Crossplane for stateless reconciliation

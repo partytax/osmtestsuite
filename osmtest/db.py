@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY,
     completed_at TEXT NOT NULL,
     test_id INTEGER NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
+    desired_result INTEGER CHECK (desired_result >= 0),
+    actual_result INTEGER,
     result TEXT NOT NULL CHECK (result IN ('Pass', 'Fail', 'Error')),
     error_text TEXT,
     endpoint_id INTEGER REFERENCES overpass_endpoints(id) ON DELETE SET NULL
@@ -97,6 +99,19 @@ class Database:
                     ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0
                     CHECK (is_admin IN (0, 1))
                     """
+                )
+            run_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(runs)").fetchall()
+            }
+            if "desired_result" not in run_columns:
+                connection.execute(
+                    "ALTER TABLE runs ADD COLUMN desired_result INTEGER "
+                    "CHECK (desired_result >= 0)"
+                )
+            if "actual_result" not in run_columns:
+                connection.execute(
+                    "ALTER TABLE runs ADD COLUMN actual_result INTEGER"
                 )
             connection.execute(
                 "INSERT OR IGNORE INTO test_types (name) VALUES ('Count')"
