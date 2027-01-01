@@ -22,7 +22,7 @@ def test_site_chrome_and_native_action_buttons(logged_in):
     home = logged_in.get("/admin")
     assert home.html.title.string == "admin's Tests · OSM Test Suite"
     assert '<a class="brand" href="/">OSM Test Suite</a>' in home.text
-    assert '<link rel="stylesheet" href="/static/style.css?v=6">' in home.text
+    assert '<link rel="stylesheet" href="/static/style.css?v=7">' in home.text
     assert '<a href="/admin">My tests</a>' in home.text
     assert "<h1>admin's Tests</h1>" in home.text
     assert '<form method="get" action="/tests/new">' in home.text

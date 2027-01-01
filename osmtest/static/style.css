@@ -11,8 +11,10 @@ body { margin: 0; }
 .site-header { background: #174a73; color: white; border-bottom: 4px solid #0e304c; }
 .site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .8rem; }
 .site-header a { color: white; }
+.site-header nav a { text-decoration: none; }
+.site-header nav a:hover { text-decoration: underline; }
 .brand { font-size: 1.5rem; font-weight: bold; text-decoration: none; }
-nav { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; }
+nav { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; font-size: 1.05rem; }
 .username { color: #d7e8f5; }
 main { background: white; margin-top: 1.5rem; padding: 1.5rem; border: 1px solid #d5dce2; min-height: 65vh; }
 h1, h2 { color: #153d5d; line-height: 1.2; }
