@@ -42,7 +42,8 @@
   <label class="checkbox"><input type="checkbox" name="enabled" value="1" {{'checked' if test['enabled'] else ''}}> Enabled</label>
   <div class="actions">
     <button type="submit">Save test</button>
-    <a href="{{'/tests/' + str(test['id']) if test.get('id') else '/'}}">Cancel</a>
+    <button type="submit" form="cancel-form">Cancel</button>
   </div>
 </form>
+<form id="cancel-form" method="get" action="{{'/tests/' + str(test['id']) if test.get('id') else '/'}}"></form>
 % include('footer.tpl')

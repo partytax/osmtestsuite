@@ -8,7 +8,9 @@
 </div>
 % if is_owner:
 <div class="controls" aria-label="Test controls">
-  <a href="/tests/{{test['id']}}/edit">Edit</a>
+  <form method="get" action="/tests/{{test['id']}}/edit" class="inline">
+    <button type="submit">Edit</button>
+  </form>
   <form method="post" action="/tests/{{test['id']}}/run" class="inline">
     <input type="hidden" name="_csrf" value="{{csrf}}">
     <button type="submit">Run now</button>
@@ -42,7 +44,9 @@
     % for run in runs:
       <tr>
         <td><time data-local datetime="{{run['completed_at']}}">{{run['completed_at']}}</time></td>
-        <td>% include('status.tpl', result=run['result'])</td>
+        <td>
+          % include('status.tpl', result=run['result'])
+        </td>
         <td>
         % if run['endpoint_name']:
           {{run['endpoint_name']}}<br><small>{{run['endpoint_url']}}</small>

@@ -1,13 +1,18 @@
 % include('header.tpl')
 <div class="page-heading">
   <div>
-    <h1>OpenStreetMap tests</h1>
+    <h1>Tests</h1>
     <p>Scheduled Overpass queries and their most recent results.</p>
   </div>
   % if user:
-    <p><a href="/tests/new">Create a test</a></p>
+    <form method="get" action="/tests/new">
+      <button type="submit">Create a test</button>
+    </form>
   % else:
-    <p><a href="/login?next=/tests/new">Log in to create a test</a></p>
+    <form method="get" action="/login">
+      <input type="hidden" name="next" value="/tests/new">
+      <button type="submit">Log in to create a test</button>
+    </form>
   % end
 </div>
 % if tests:
@@ -31,7 +36,9 @@
       <td>{{test['test_type_name']}}</td>
       <td>{{test['owner_name']}}</td>
       <td>{{'Enabled' if test['enabled'] else 'Disabled'}}</td>
-      <td>% include('status.tpl', result=test['result'])</td>
+      <td>
+        % include('status.tpl', result=test['result'])
+      </td>
       <td>
       % if test['completed_at']:
         <time data-local datetime="{{test['completed_at']}}">{{test['completed_at']}}</time>

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{title}} · OSM Test</title>
+  <title>{{title}} · OSM Test Suite</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="/">OSM Test</a>
+    <a class="brand" href="/">OSM Test Suite</a>
     <nav aria-label="Main navigation">
       <a href="/">Tests</a>
       <a href="/servers">Overpass servers</a>

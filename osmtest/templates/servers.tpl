@@ -5,7 +5,9 @@
     <p>One randomly selected shared server receives each query. There are no retries.</p>
   </div>
   % if user:
-    <p><a href="/servers/new">Add a server</a></p>
+    <form method="get" action="/servers/new">
+      <button type="submit">Add a server</button>
+    </form>
   % end
 </div>
 % if endpoints:
@@ -19,7 +21,9 @@
       <td>
       % if user:
         <div class="controls">
-          <a href="/servers/{{endpoint['id']}}/edit">Edit</a>
+          <form method="get" action="/servers/{{endpoint['id']}}/edit" class="inline">
+            <button type="submit">Edit</button>
+          </form>
           <form method="post" action="/servers/{{endpoint['id']}}/delete" class="inline" onsubmit="return confirm('Delete this shared Overpass server?');">
             <input type="hidden" name="_csrf" value="{{csrf}}">
             <button type="submit" class="danger">Delete</button>

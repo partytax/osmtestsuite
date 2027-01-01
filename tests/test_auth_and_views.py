@@ -10,6 +10,24 @@ def test_public_reads_and_login(client):
     client.post("/tests", status=403)
 
 
+def test_site_chrome_and_native_action_buttons(logged_in):
+    home = logged_in.get("/")
+    assert "<title>Tests · OSM Test Suite</title>" in home.text
+    assert '<a class="brand" href="/">OSM Test Suite</a>' in home.text
+    assert "<h1>Tests</h1>" in home.text
+    assert '<form method="get" action="/tests/new">' in home.text
+    assert '<button type="submit">Create a test</button>' in home.text
+    assert "Small tests for a very large map" not in home.text
+    assert "converted to your time zone" not in home.text
+
+    servers = logged_in.get("/servers")
+    assert '<form method="get" action="/servers/new">' in servers.text
+    assert '<button type="submit">Add a server</button>' in servers.text
+
+    new_test = logged_in.get("/tests/new")
+    assert '<button type="submit" form="cancel-form">Cancel</button>' in new_test.text
+
+
 def test_login_logout_and_csrf(client):
     page = client.get("/login")
     form = page.forms[0]
@@ -48,6 +66,18 @@ def test_create_edit_and_public_detail(logged_in):
 
     anonymous = logged_in.get("/")
     assert "A renamed count" in anonymous.text
+    assert "% include('status.tpl'" not in anonymous.text
+    assert "Not run" in anonymous.text
+
+    with logged_in.app.state.database.connect() as connection:
+        connection.execute(
+            "INSERT INTO runs (completed_at, test_id, result) VALUES (?, 1, 'Pass')",
+            ("2026-01-01T00:00:00Z",),
+        )
+    detail = logged_in.get("/tests/1")
+    assert "% include('status.tpl'" not in detail.text
+    assert "Pass" in detail.text
+
     fresh_client = logged_in.__class__(logged_in.app)
     fresh_client.get("/tests/1", status=200)
 
@@ -112,7 +142,11 @@ def test_endpoint_management_and_validation(logged_in):
     assert "server saved" in form.submit().follow().text
 
     page = logged_in.get("/servers")
-    delete = page.forms[1]
+    delete = next(
+        form
+        for form in page.forms.values()
+        if form.action.endswith("/servers/1/delete")
+    )
     assert "Server deleted" in delete.submit().follow().text
 
 

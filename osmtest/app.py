@@ -299,7 +299,7 @@ def create_app(overrides=None):
                 ORDER BY tests.name COLLATE NOCASE, tests.id
                 """
             ).fetchall()
-        return render("index.tpl", title="OpenStreetMap tests", tests=tests)
+        return render("index.tpl", title="Tests", tests=tests)
 
     @app.get("/login")
     def login_form():

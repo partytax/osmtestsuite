@@ -16,6 +16,10 @@
   <label for="url">Overpass interpreter URL</label>
   <input id="url" name="url" type="url" value="{{endpoint['url']}}" required maxlength="2048">
   <p class="help">For example: https://overpass-api.de/api/interpreter</p>
-  <div class="actions"><button type="submit">Save server</button> <a href="/servers">Cancel</a></div>
+  <div class="actions">
+    <button type="submit">Save server</button>
+    <button type="submit" form="cancel-form">Cancel</button>
+  </div>
 </form>
+<form id="cancel-form" method="get" action="/servers"></form>
 % include('footer.tpl')
