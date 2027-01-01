@@ -73,7 +73,7 @@ def test_create_edit_and_public_detail(logged_in):
 
     anonymous = logged_in.get("/admin")
     assert "A renamed count" in anonymous.text
-    assert "% include('status.tpl'" not in anonymous.text
+    assert '<td class="result-cell never">' in anonymous.text
     assert "Not run" in anonymous.text
 
     with logged_in.app.state.database.connect() as connection:
@@ -82,9 +82,13 @@ def test_create_edit_and_public_detail(logged_in):
             ("2026-01-01T00:00:00Z",),
         )
     detail = logged_in.get("/tests/1")
-    assert "% include('status.tpl'" not in detail.text
+    assert '<td class="result-cell pass">' in detail.text
     assert "Pass" in detail.text
+    assert "✓" not in detail.text
     assert '<a href="/admin">admin\'s Tests</a>' in detail.text
+
+    anonymous = logged_in.get("/admin")
+    assert '<td class="result-cell pass">' in anonymous.text
 
     fresh_client = logged_in.__class__(logged_in.app)
     fresh_client.get("/tests/1", status=200)

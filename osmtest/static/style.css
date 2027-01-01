@@ -24,11 +24,11 @@ table { width: 100%; border-collapse: collapse; margin-block: 1rem; font-size: .
 th, td { border: 1px solid #bcc8d1; padding: .55rem; text-align: left; vertical-align: top; }
 th { background: #dce8f0; color: #153d5d; }
 tbody tr:nth-child(even) { background: #f3f7fa; }
-.status { display: inline-block; min-width: 5.3rem; padding: .2rem .4rem; font-weight: bold; text-align: center; border-radius: 2px; }
-.status.pass { color: #164a1e; background: #b9dfbd; border: 1px solid #61a769; }
-.status.fail { color: #8d1018; background: #f2b8bc; border: 1px solid #ce666e; }
-.status.error { color: white; background: #111; border: 1px solid #000; }
-.status.never { color: #4d555d; background: #e5e8eb; border: 1px solid #c1c7cc; }
+.result-cell { font-weight: bold; }
+.result-cell.pass { color: #164a1e; background: #b9dfbd; }
+.result-cell.fail { color: #8d1018; background: #f2b8bc; }
+.result-cell.error { color: white; background: #111; }
+.result-cell.never { color: #4d555d; background: #e5e8eb; }
 .stacked { max-width: 850px; }
 .stacked.narrow { max-width: 420px; }
 .stacked > button { margin-top: 1rem; }

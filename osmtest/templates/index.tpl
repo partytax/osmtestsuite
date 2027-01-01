@@ -29,8 +29,8 @@
       <td>{{test['area_name']}}</td>
       <td>{{test['test_type_name']}}</td>
       <td>{{'Enabled' if test['enabled'] else 'Disabled'}}</td>
-      <td>
-        % include('status.tpl', result=test['result'])
+      <td class="result-cell {{test['result'].lower() if test['result'] else 'never'}}">
+        {{test['result'] or 'Not run'}}
       </td>
       <td>
       % if test['completed_at']:

@@ -49,8 +49,8 @@
     % for run in runs:
       <tr>
         <td><time data-local datetime="{{run['completed_at']}}">{{run['completed_at']}}</time></td>
-        <td>
-          % include('status.tpl', result=run['result'])
+        <td class="result-cell {{run['result'].lower()}}">
+          {{run['result']}}
         </td>
         <td>
         % if run['endpoint_name']:
