@@ -1,6 +1,5 @@
 % include('header.tpl')
 <h1>Log in</h1>
-<p>Reads are public. Log in to create tests or change servers.</p>
 % if error:
   <div class="errors" role="alert">{{error}}</div>
 % end
