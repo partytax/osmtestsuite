@@ -2,6 +2,8 @@
 
 A small web application for checking OpenStreetMap data with Overpass queries. Each **Count** test compares the `total` returned by Overpass with a desired integer. Each user's public test list lives at `/<username>`; anyone can read it, but only the owner can change their tests. `/` sends logged-in users to their own list and anonymous visitors to login.
 
+Signup requires a single-use invite code. The configured administrator can create codes at `/invites`; the plaintext code is shown once and only its hash is stored. `/invites` and `/servers`, including Overpass endpoint management, are admin-only.
+
 ## Run locally
 
 Python 3.11 or newer is required.

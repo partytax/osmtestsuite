@@ -1,7 +1,9 @@
 import atexit
 import functools
 import os
+import re
 import secrets
+import sqlite3
 import threading
 import warnings
 from datetime import datetime, timezone
@@ -18,7 +20,13 @@ from bottle import (
     template,
 )
 
-from .auth import decode_session, encode_session, verify_password
+from .auth import (
+    decode_session,
+    encode_session,
+    hash_invite_code,
+    hash_password,
+    verify_password,
+)
 from .db import Database
 from .runner import Runner
 from .scheduler import TestScheduler
@@ -27,6 +35,22 @@ from .scheduler import TestScheduler
 PACKAGE_DIR = Path(__file__).resolve().parent
 SESSION_COOKIE = "osmtest_session"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+RESERVED_USERNAMES = {
+    "healthz",
+    "invites",
+    "login",
+    "logout",
+    "servers",
+    "signup",
+    "static",
+    "tests",
+}
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00", "Z"
+    )
 
 
 def _environment_config():
@@ -99,17 +123,44 @@ def create_app(overrides=None):
         return session
 
     def current_user():
-        user_id = get_session().get("user_id")
-        username = get_session().get("username")
-        if isinstance(user_id, int) and isinstance(username, str):
-            return {"id": user_id, "username": username}
-        return None
+        session = get_session()
+        user_id = session.get("user_id")
+        username = session.get("username")
+        if not isinstance(user_id, int) or not isinstance(username, str):
+            return None
+        if not isinstance(session.get("is_admin"), bool):
+            # Sessions issued before admin roles were added learn their role once.
+            with database.connect() as connection:
+                user = connection.execute(
+                    "SELECT is_admin FROM users WHERE id = ? AND username = ?",
+                    (user_id, username),
+                ).fetchone()
+            if user is None:
+                return None
+            session["is_admin"] = bool(user["is_admin"])
+        return {
+            "id": user_id,
+            "username": username,
+            "is_admin": session["is_admin"],
+        }
 
     def login_required(view):
         @functools.wraps(view)
         def wrapped(*args, **kwargs):
             if current_user() is None:
                 session_redirect("/login?next=" + quote(request.fullpath))
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    def admin_required(view):
+        @functools.wraps(view)
+        def wrapped(*args, **kwargs):
+            user = current_user()
+            if user is None:
+                session_redirect("/login?next=" + quote(request.fullpath))
+            if not user["is_admin"]:
+                abort(403, "Admin access required")
             return view(*args, **kwargs)
 
         return wrapped
@@ -321,11 +372,135 @@ def create_app(overrides=None):
         session["csrf"] = secrets.token_urlsafe(32)
         session["user_id"] = user["id"]
         session["username"] = user["username"]
+        session["is_admin"] = bool(user["is_admin"])
         if not next_path.startswith("/") or next_path.startswith("//"):
             next_path = "/"
         if next_path == "/":
             next_path = _user_path(user["username"])
         session_redirect(next_path)
+
+    @app.get("/signup")
+    def signup_form():
+        if current_user():
+            session_redirect("/")
+        return render(
+            "signup.tpl",
+            title="Sign up",
+            errors=[],
+            username="",
+            invite_code="",
+        )
+
+    @app.post("/signup")
+    def signup():
+        username = request.forms.get("username", "").strip()
+        password = request.forms.get("password", "")
+        invite_code = request.forms.get("invite_code", "").strip()
+        errors = []
+        if len(username) > 100 or re.fullmatch(r"[a-z0-9_-]+", username) is None:
+            errors.append(
+                "Username must use only lowercase letters, digits, hyphens, and "
+                "underscores, and be at most 100 characters."
+            )
+        elif username in RESERVED_USERNAMES:
+            errors.append("That username is reserved.")
+        if len(password) < 12:
+            errors.append("Password must be at least 12 characters.")
+        elif len(password) > 1024:
+            errors.append("Password must be at most 1024 characters.")
+        if not invite_code:
+            errors.append("Invite code is required.")
+
+        user_id = None
+        if not errors:
+            try:
+                with database.connect() as connection:
+                    invite = connection.execute(
+                        "SELECT id FROM invites WHERE code_hash = ?",
+                        (hash_invite_code(invite_code),),
+                    ).fetchone()
+                    if invite is None:
+                        errors.append("Invite code is invalid or has already been used.")
+                    else:
+                        claimed = connection.execute(
+                            """
+                            UPDATE invites SET redeemed_at = ?
+                            WHERE id = ? AND redeemed_at IS NULL
+                            """,
+                            (_utc_now(), invite["id"]),
+                        )
+                        if claimed.rowcount != 1:
+                            errors.append(
+                                "Invite code is invalid or has already been used."
+                            )
+                        else:
+                            cursor = connection.execute(
+                                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                                (username, hash_password(password)),
+                            )
+                            user_id = cursor.lastrowid
+                            connection.execute(
+                                "UPDATE invites SET redeemed_by = ? WHERE id = ?",
+                                (user_id, invite["id"]),
+                            )
+            except sqlite3.IntegrityError:
+                # The invite claim rolls back with the failed user insert.
+                errors.append("That username is already taken.")
+                user_id = None
+        if errors:
+            response.status = 400
+            return render(
+                "signup.tpl",
+                title="Sign up",
+                errors=errors,
+                username=username,
+                invite_code=invite_code,
+            )
+
+        session = get_session()
+        session.clear()
+        session["csrf"] = secrets.token_urlsafe(32)
+        session["user_id"] = user_id
+        session["username"] = username
+        session["is_admin"] = False
+        session_redirect(_user_path(username))
+
+    def render_invites(new_code=None):
+        with database.connect() as connection:
+            invites = connection.execute(
+                """
+                SELECT invites.*, users.username AS redeemed_by_username
+                FROM invites
+                LEFT JOIN users ON users.id = invites.redeemed_by
+                ORDER BY invites.id DESC
+                """
+            ).fetchall()
+        return render(
+            "invites.tpl",
+            title="Invites",
+            invites=invites,
+            new_code=new_code,
+        )
+
+    @app.get("/invites")
+    @admin_required
+    def invites():
+        return render_invites()
+
+    @app.post("/invites")
+    @admin_required
+    def create_invite():
+        code = secrets.token_urlsafe(24)
+        with database.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO invites (code_hash, created_at, created_by)
+                VALUES (?, ?, ?)
+                """,
+                (hash_invite_code(code), _utc_now(), current_user()["id"]),
+            )
+        # The plaintext code is shown once; only its hash is stored.
+        return render_invites(new_code=code)
 
     @app.post("/logout")
     def logout():
@@ -514,6 +689,7 @@ def create_app(overrides=None):
         )
 
     @app.get("/servers")
+    @admin_required
     def servers():
         with database.connect() as connection:
             endpoints = connection.execute(
@@ -522,7 +698,7 @@ def create_app(overrides=None):
         return render("servers.tpl", title="Overpass servers", endpoints=endpoints)
 
     @app.get("/servers/new")
-    @login_required
+    @admin_required
     def new_server():
         return render(
             "server_form.tpl",
@@ -534,7 +710,7 @@ def create_app(overrides=None):
         )
 
     @app.post("/servers")
-    @login_required
+    @admin_required
     def create_server():
         values = posted_endpoint_values()
         errors = validate_endpoint(values)
@@ -569,7 +745,7 @@ def create_app(overrides=None):
         notice_redirect("/servers", "Overpass server added.")
 
     @app.get("/servers/<endpoint_id:int>/edit")
-    @login_required
+    @admin_required
     def edit_server(endpoint_id):
         endpoint = find_endpoint(endpoint_id)
         return render(
@@ -582,7 +758,7 @@ def create_app(overrides=None):
         )
 
     @app.post("/servers/<endpoint_id:int>")
-    @login_required
+    @admin_required
     def update_server(endpoint_id):
         find_endpoint(endpoint_id)
         values = posted_endpoint_values()
@@ -618,7 +794,7 @@ def create_app(overrides=None):
         notice_redirect("/servers", "Overpass server saved.")
 
     @app.post("/servers/<endpoint_id:int>/delete")
-    @login_required
+    @admin_required
     def delete_server(endpoint_id):
         find_endpoint(endpoint_id)
         with database.connect() as connection:

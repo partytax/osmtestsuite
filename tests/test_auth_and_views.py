@@ -1,6 +1,7 @@
 import sqlite3
 
 from osmtest.auth import hash_password
+from osmtest.db import Database
 
 
 def test_public_reads_and_login(client):
@@ -8,7 +9,9 @@ def test_public_reads_and_login(client):
     assert root.location.endswith("/login")
     client.get("/admin", status=200)
     client.get("/missing-user", status=404)
-    client.get("/servers", status=200)
+    client.get("/servers", status=302)
+    client.get("/invites", status=302)
+    client.get("/signup", status=200)
     client.get("/tests/new", status=302)
     client.post("/tests", status=403)
 
@@ -26,6 +29,9 @@ def test_site_chrome_and_native_action_buttons(logged_in):
     assert '<button type="submit">Create a test</button>' in home.text
     assert "Small tests for a very large map" not in home.text
     assert "converted to your time zone" not in home.text
+
+    assert '<a href="/invites">Invites</a>' in home.text
+    assert '<a href="/servers">Overpass servers</a>' in home.text
 
     servers = logged_in.get("/servers")
     assert '<form method="get" action="/servers/new">' in servers.text
@@ -53,6 +59,88 @@ def test_login_logout_and_csrf(client):
     client.post("/servers", status=403)
     logout = client.get("/admin").forms[0]
     assert "Logged out" in logout.submit().follow().text
+
+
+def test_invite_signup_and_admin_only_pages(app, client, logged_in):
+    client = client.__class__(app)
+    invites = logged_in.get("/invites")
+    created = invites.forms[1].submit()
+    code_input = created.html.find(id="new-invite-code")
+    assert code_input is not None
+    code = code_input["value"]
+    assert "Available" in created.text
+    assert code not in logged_in.get("/invites").text
+
+    with app.state.database.connect() as connection:
+        invite = connection.execute("SELECT * FROM invites").fetchone()
+        assert invite["code_hash"] != code
+        assert invite["redeemed_at"] is None
+
+    page = client.get("/signup")
+    form = page.forms[0]
+    form["username"] = "friend"
+    form["password"] = "friend-password"
+    form["invite_code"] = "not-a-real-invite"
+    rejected = form.submit(status=400)
+    assert "Invite code is invalid or has already been used" in rejected.text
+
+    form = rejected.forms[0]
+    form["password"] = "friend-password"
+    form["invite_code"] = code
+    home = form.submit().follow()
+    assert "Signed in as friend" in home.text
+    assert "friend's Tests" in home.text
+    assert 'href="/invites"' not in home.text
+    assert 'href="/servers"' not in home.text
+    client.get("/servers", status=403)
+    client.get("/servers/new", status=403)
+    client.get("/invites", status=403)
+    csrf = home.forms[0]["_csrf"].value
+    client.post(
+        "/servers",
+        {"_csrf": csrf, "name": "Nope", "url": "https://example.com"},
+        status=403,
+    )
+
+    admin_invites = logged_in.get("/invites")
+    assert "Used" in admin_invites.text
+    assert "friend" in admin_invites.text
+
+    home.forms[0].submit()
+    page = client.get("/signup")
+    form = page.forms[0]
+    form["username"] = "other-friend"
+    form["password"] = "other-friend-password"
+    form["invite_code"] = code
+    assert "already been used" in form.submit(status=400).text
+
+
+def test_signup_validation_and_duplicate_username_rollback(client, logged_in):
+    client = client.__class__(client.app)
+    page = client.get("/signup")
+    form = page.forms[0]
+    form["username"] = "Bad Name"
+    form["password"] = "short"
+    form["invite_code"] = ""
+    rejected = form.submit(status=400)
+    assert "lowercase letters" in rejected.text
+    assert "at least 12 characters" in rejected.text
+    assert "Invite code is required" in rejected.text
+
+    first = logged_in.get("/invites").forms[1].submit()
+    code = first.html.find(id="new-invite-code")["value"]
+    form = rejected.forms[0]
+    form["username"] = "admin"
+    form["password"] = "a-new-admin-password"
+    form["invite_code"] = code
+    duplicate = form.submit(status=400)
+    assert "username is already taken" in duplicate.text
+
+    # A failed signup must not consume the invite.
+    form = duplicate.forms[0]
+    form["username"] = "new-user"
+    form["password"] = "a-new-user-password"
+    assert "Signed in as new-user" in form.submit().follow().text
 
 
 def test_create_edit_and_public_detail(logged_in):
@@ -170,7 +258,8 @@ def test_only_owner_can_change_or_run_test(app, logged_in):
 
     logged_in.get("/tests/1", status=200)
     logged_in.get("/tests/1/edit", status=403)
-    csrf = logged_in.get("/servers/new").forms[1]["_csrf"].value
+    csrf = other_page.forms[0]["_csrf"].value
+    logged_in.get("/servers/new", status=403)
     logged_in.post("/tests/1/run", {"_csrf": csrf}, status=403)
     logged_in.post("/tests/1/delete", {"_csrf": csrf}, status=403)
 
@@ -199,6 +288,33 @@ def test_endpoint_management_and_validation(logged_in):
         if form.action.endswith("/servers/1/delete")
     )
     assert "Server deleted" in delete.submit().follow().text
+
+
+def test_legacy_database_gains_admin_role_and_invites(tmp_path):
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+            ("admin", hash_password("old-password")),
+        )
+
+    database = Database(path, "admin", "new-password")
+    database.initialize()
+    with database.connect() as connection:
+        admin = connection.execute(
+            "SELECT username, is_admin FROM users"
+        ).fetchone()
+        assert dict(admin) == {"username": "admin", "is_admin": 1}
+        connection.execute("SELECT * FROM invites").fetchall()
 
 
 def test_database_foreign_keys_and_indexes(app):

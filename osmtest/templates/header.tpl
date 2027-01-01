@@ -14,7 +14,10 @@
       % if user:
         <a href="{{my_tests_path}}">My tests</a>
       % end
-      <a href="/servers">Overpass servers</a>
+      % if user and user['is_admin']:
+        <a href="/invites">Invites</a>
+        <a href="/servers">Overpass servers</a>
+      % end
       % if user:
         <span class="username">Signed in as {{user['username']}}</span>
         <form method="post" action="/logout" class="inline">

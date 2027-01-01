@@ -9,7 +9,17 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL
+    password_hash TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY,
+    code_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    redeemed_at TEXT,
+    redeemed_by INTEGER REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS test_types (
@@ -77,6 +87,17 @@ class Database:
         with self.connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(SCHEMA)
+            user_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(users)").fetchall()
+            }
+            if "is_admin" not in user_columns:
+                connection.execute(
+                    """
+                    ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0
+                    CHECK (is_admin IN (0, 1))
+                    """
+                )
             connection.execute(
                 "INSERT OR IGNORE INTO test_types (name) VALUES ('Count')"
             )
@@ -85,8 +106,15 @@ class Database:
             ).fetchone()
             if user is None:
                 connection.execute(
-                    "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                    """
+                    INSERT INTO users (username, password_hash, is_admin)
+                    VALUES (?, ?, 1)
+                    """,
                     (self.admin_username, hash_password(self.admin_password)),
+                )
+            else:
+                connection.execute(
+                    "UPDATE users SET is_admin = 1 WHERE id = ?", (user["id"],)
                 )
 
     def count_type_id(self):

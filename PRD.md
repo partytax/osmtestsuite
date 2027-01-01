@@ -39,21 +39,29 @@
 * Security: Civo's default firewall rules are permissive and apply to managed K3s, not just VPS — the auto-created cluster firewall opens the Kubernetes API (6443) to 0.0.0.0/0. Tighten before production: restrict 6443 to an admin/bastion IP (kubectl via SSH tunnel), restrict SSH, and allow only the ingress path (Civo LB → NodePorts → Traefik) plus required inter-node traffic
 
 ## Auth
-* Reads are public; all writes (create, edit, enable/disable, delete, run) require login
+* Public test lists and test details are readable without login; all writes (create, edit, enable/disable, delete, run) require login
 * Only a test's owner can edit or delete it; only a test's owner can enable/disable or run it
 * Creating a test makes the logged-in user its owner
-* Future usernames must be valid single URL path segments: use lowercase letters, digits, hyphens, and underscores, with no spaces or slashes, and avoid reserved routes such as `login`, `servers`, `tests`, `static`, and `healthz`
+* Signup requires a valid, unused invite code; redeeming a code and creating its user happen in one transaction, and codes are single-use
+* Admins create invite codes at `/invites`; plaintext codes are shown once and only their SHA-256 hashes are stored
+* `/invites` and every `/servers` route are admin-only, and their navigation links are shown only to admins
+* Signup usernames must be valid single URL path segments: use lowercase letters, digits, hyphens, and underscores, with no spaces or slashes, and avoid reserved routes such as `login`, `logout`, `signup`, `invites`, `servers`, `tests`, `static`, and `healthz`
 * Overpass endpoints are shared globally and are not owned by individual users
-* Single admin seeded at deploy time from environment variables (Helm secret)
-* Password stored as a salted hash (stdlib scrypt — simplest secure option)
+* Single admin seeded at deploy time from environment variables (Helm secret); existing databases gain an admin flag without losing users
+* Password stored as a salted hash (stdlib scrypt — simplest secure option); signup passwords must contain at least 12 characters
 * Sessions via signed cookie
 * Follow Bottle's recommended best practice for CSRF protection on every mutating request
 
 ## Database
 * Tables:
-    * Users (initially just one but want concept in the schema)
+    * Users
         * Username
         * Password (salted hash)
+        * Admin flag
+    * Invites
+        * SHA-256 code hash
+        * Creation timestamp and creating admin
+        * Redemption timestamp and redeeming user, when used
     * Tests
         * Name
         * Query
@@ -89,7 +97,7 @@
 
 ## Tests
 * Each test's query targets a particular OSM boundary; the area name is a user-entered label (not enforced)
-* Overpass servers are managed by logged-in users on a servers page; the endpoints are shared by all users
+* Overpass servers are managed by admins on an admin-only servers page; the endpoints are shared by all users
 * Queries are run against a random server from the shared Overpass endpoints list
 * Queries must be in plain overpass syntax (not overpass turbo)
 * Count queries must start with `[out:json];` and end with `out count;`, selecting only the object types to be counted
@@ -122,11 +130,11 @@
 * Use small, low-impact queries and careful request rates for live testing
 
 ## Future plans
+* OpenStreetMap OAuth 2.0/OpenID Connect login, mapped to local users by stable OSM subject (`sub`), with a migration path for the existing admin account
 * Run-now cooldown / rate limiting
 * Password updates after initial deploy
 * Application logging and monitoring
 * Periodic SQLite .backup to object storage, with retention and restore testing
 * Running-state spinner on the main page (test-ipv6.com style)
 * Richer Runs table: store the actual count separately per run, so failures show the number that caused them
-* Only admins can edit the shared Overpass endpoints list
 * Better Terraform state management: remote state with locking (e.g., Civo object store backend) instead of a local file; optionally evaluate Crossplane for stateless reconciliation

@@ -47,6 +47,11 @@ def verify_password(password, encoded):
         return False
 
 
+def hash_invite_code(code):
+    # Invite codes are random, high-entropy secrets, so a fast hash is enough.
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
 def encode_session(session, secret):
     payload = _b64encode(
         json.dumps(session, separators=(",", ":"), ensure_ascii=True).encode("ascii")

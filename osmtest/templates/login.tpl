@@ -13,4 +13,5 @@
   <input id="password" name="password" type="password" required autocomplete="current-password">
   <button type="submit">Log in</button>
 </form>
+<p>Have an invite code? <a href="/signup">Create an account</a>.</p>
 % include('footer.tpl')
