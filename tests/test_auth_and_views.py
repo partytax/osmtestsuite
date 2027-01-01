@@ -152,7 +152,8 @@ def test_create_edit_and_public_detail(logged_in):
     form["desired_result"] = "1"
     location = form.submit().location
     detail = logged_in.get(location).follow() if location.endswith("/") else logged_in.get(location)
-    assert "One node" in detail.text
+    assert "<h1>One node</h1>" in detail.text
+    assert "(disabled)" not in detail.text
     assert "node(1);" in detail.text
     assert "<h2>Configuration</h2>" in detail.text
     assert "<h2>Schedule</h2>" not in detail.text
@@ -232,6 +233,8 @@ def test_create_edit_and_public_detail(logged_in):
     assert "Disabled count" in tables[1].text
     assert "A renamed count" not in tables[1].text
     assert test_list.html.find("th", string="State") is None
+    disabled_detail = logged_in.get("/tests/2")
+    assert "<h1>Disabled count (disabled)</h1>" in disabled_detail.text
 
 
 def test_test_validation(logged_in):

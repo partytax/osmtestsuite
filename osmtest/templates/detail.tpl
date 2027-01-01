@@ -1,9 +1,8 @@
 % include('header.tpl')
 <div class="page-heading">
   <div>
-    <h1>{{test['name']}}</h1>
+    <h1>{{test['name']}}{{' (disabled)' if not test['enabled'] else ''}}</h1>
   </div>
-  <div>{{'Enabled' if test['enabled'] else 'Disabled'}}</div>
 </div>
 % if is_owner:
 <div class="controls" aria-label="Test controls">
